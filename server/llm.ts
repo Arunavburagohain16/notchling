@@ -20,7 +20,8 @@ export function setProvider(p: string) {
 /** fast: chat, dictation, the risk check and his hands' first try. strong: his hands when the fast one stalls. */
 export function models(): { fast: string; strong: string } {
   if (current === 'gemini') return { fast: cfg.gemini?.fast ?? 'gemini-flash-latest', strong: cfg.gemini?.strong ?? 'gemini-pro-latest' };
-  if (current === 'local') { const m = cfg.local?.fast ?? 'qwen3-vl:8b'; return { fast: m, strong: cfg.local?.strong ?? m }; }
+  // Local: the instruct build answers directly; the plain qwen3-vl thinks first (20–80 s for a sentence).
+  if (current === 'local') { const m = cfg.local?.fast ?? 'qwen3-vl:8b-instruct'; return { fast: m, strong: cfg.local?.strong ?? m }; }
   return { fast: process.env.BOB_HANDS_MODEL ?? 'claude-haiku-5-5', strong: 'claude-sonnet-5-5' };
 }
 
@@ -68,6 +69,7 @@ export async function complete(req: { model?: string; system: string; messages: 
         messages: [{ role: 'system', content: req.system }, ...req.messages],
         ...(req.tools?.length ? { tools: req.tools } : {}),
         ...(req.json ? { response_format: { type: 'json_object' } } : {}),
+        ...(gemini ? {} : { reasoning_effort: 'none' }),   // a thinking local model: as little of it as it allows
       }),
     });
   } catch (e) {

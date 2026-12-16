@@ -41,6 +41,9 @@ describe('hands', () => {
   it('runs simple requests without a model', () => {
     expect(instant('Open Safari.')).toEqual({ name: 'open', input: { target: 'Safari' } });
     expect(instant('open the Calculator app')).toEqual({ name: 'open', input: { target: 'Calculator' } });
+    expect(instant('Close Notion.')).toEqual({ name: 'quit_app', input: { app: 'Notion' } });
+    expect(instant('quit the Music app')).toEqual({ name: 'quit_app', input: { app: 'Music' } });
+    expect(instant('close this tab')).toBeUndefined();
     expect(instant('scroll down a bit')).toEqual({ name: 'scroll', input: { scroll_direction: 'down', scroll_amount: 2 } });
     expect(instant('next tab')).toEqual({ name: 'key', input: { text: 'ctrl+Tab' } });
     expect(instant('press command+t')).toEqual({ name: 'key', input: { text: 'cmd+t' } });

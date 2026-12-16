@@ -21,7 +21,7 @@
     },
     "local": {
       "url": "http://localhost:11434/v1/",
-      "fast": "qwen3-vl:8b"
+      "fast": "qwen3-vl:8b-instruct"
     }
   }
 }
