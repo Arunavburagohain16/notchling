@@ -1,5 +1,5 @@
 // The README's island pictures (docs/images/*.webp): Bob's real page, with sample events, on the top of a
-// MacBook display with a light wallpaper and the macOS menu bar, framed the way Apple shows its own UI.
+// MacBook display with a light wallpaper and the macOS menu bar, zoomed in the way Apple shows a detail.
 // Needs Bob running (npm run dev, or the app) on 127.0.0.1:4848, and cwebp (brew install webp).
 // Your Bob isn't affected: this page ignores live events.
 //   npx electron scripts/readme-shots/main.cjs            every picture
@@ -9,6 +9,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const OUT = path.join(__dirname, '../../docs/images');
 const URL = `http://127.0.0.1:${process.env.BOB_PORT ?? 4848}/`;
+const Z = 1.5;   // page zoom on a 2x screen = 3x pictures, still sharp when the README shows them zoomed in
 const DISPLAY = 1512;   // a 14" MacBook Pro's screen width in points: the menus clear a tall island
 const TRAY = fs.readFileSync(path.join(__dirname, '../../electron/trayTemplate@2x.png')).toString('base64');
 
@@ -78,28 +79,29 @@ function desktop(appName) {
   </style>`;
 }
 
-// The top of a MacBook Pro on white: aluminium edge, black bezel with the camera, rounded screen corners.
-function frame(png, h) {
+// Zoomed in on the island, the way Apple shows a detail: the bezel's top edge and camera, the screen under it,
+// the sides and bottom fading into white. crop = how many points of the screen's width to show.
+function frame(png, h, crop) {
+  const fade = 'linear-gradient(to right,transparent,#000 70px,#000 calc(100% - 70px),transparent),linear-gradient(#000 calc(100% - 40px),transparent)';
   return `<!doctype html><html><body style="margin:0;background:#fff">
-  <div style="padding:44px 64px 0;display:flex;justify-content:center">
-    <div style="padding:2.5px 2.5px 0;border-radius:30px 30px 0 0;background:linear-gradient(#e4e5e8,#b9bbbf);
-      -webkit-mask-image:linear-gradient(#000 calc(100% - 46px),transparent);">
-      <div style="position:relative;padding:15px 15px 0;border-radius:27.5px 27.5px 0 0;background:#060607">
-        <div style="position:absolute;left:50%;top:6px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#3a4766,#0d1018 70%)"></div>
-        <img src="${png}" style="display:block;width:${DISPLAY}px;height:${h}px;border-radius:12px 12px 0 0">
-      </div>
+  <div style="width:${crop}px;margin:0 auto;padding-top:28px;overflow:hidden;-webkit-mask-image:${fade};-webkit-mask-composite:source-in">
+    <div style="height:2.5px;background:linear-gradient(#e4e5e8,#b9bbbf)"></div>
+    <div style="position:relative;height:15px;background:#060607">
+      <div style="position:absolute;left:50%;top:5px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#3a4766,#0d1018 70%)"></div>
     </div>
+    <img src="${png}" style="display:block;width:${DISPLAY}px;height:${h}px;margin-left:${(crop - DISPLAY) / 2}px">
   </div></body></html>`;
 }
-const FRAME_W = DISPLAY + 2 * (64 + 2.5 + 15), frameH = (h) => 44 + 2.5 + 15 + h;
+const frameH = (h) => 28 + 2.5 + 15 + h;
 
 async function shoot(shot) {
   const win = new BrowserWindow({
-    width: DISPLAY, height: shot.h, show: false, frame: false, useContentSize: true,
+    width: DISPLAY * Z, height: Math.round(shot.h * Z), show: false, frame: false, useContentSize: true,
     // A fresh partition: no saved session tiles; preload.cjs makes the page draw a notched MacBook's island.
     webPreferences: { partition: 'readme-' + shot.name, preload: path.join(__dirname, 'preload.cjs'), contextIsolation: false, sandbox: false },
   });
   await win.loadURL(URL);
+  win.webContents.setZoomFactor(Z);
   const js = (s) => win.webContents.executeJavaScript(s);
   for (let i = 0; i < 100 && !(await js('!!window.bob')); i++) await wait(200);
   await js(`bob.setListen(false); document.body.insertAdjacentHTML('afterbegin', ${JSON.stringify(desktop(shot.app))});`);
@@ -108,13 +110,18 @@ async function shoot(shot) {
   if (shot.hover) await js(`document.getElementById('island').dispatchEvent(new PointerEvent('pointerenter'))`);
   await wait(1800);   // the island's springs settle
   const screen = await win.webContents.capturePage();
+  // Show just the island and what hangs under it, plus some menu bar either side.
+  const used = await js(`Math.max(...['island', 'tiles', 'hint'].map((id) => document.getElementById(id))
+    .filter((el) => el && !el.hidden && getComputedStyle(el).opacity !== '0').map((el) => el.getBoundingClientRect().width))`);
+  const crop = Math.round(Math.min(DISPLAY, Math.max(640, used + 240)));
 
   // Second pass: the screen inside the MacBook frame.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'readme-'));
   fs.writeFileSync(path.join(tmp, 'screen.png'), screen.toPNG());
-  fs.writeFileSync(path.join(tmp, 'frame.html'), frame('screen.png', shot.h));
-  win.setContentSize(Math.round(FRAME_W), Math.round(frameH(shot.h)));
+  fs.writeFileSync(path.join(tmp, 'frame.html'), frame('screen.png', shot.h, crop));
+  win.setContentSize(Math.round(crop * Z), Math.round(frameH(shot.h) * Z));
   await win.loadFile(path.join(tmp, 'frame.html'));
+  win.webContents.setZoomFactor(Z);
   await wait(300);
   const img = await win.webContents.capturePage();
   const png = path.join(tmp, 'out.png'), webp = path.join(OUT, `${shot.name}.webp`);
