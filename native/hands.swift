@@ -8,6 +8,8 @@
 // Coordinates are global points, origin top-left of the main display (what CGEvent uses).
 import AppKit
 import ApplicationServices
+import AVFoundation
+import Speech
 
 let MARK: Int64 = 0x4D494E49            // tags our own events, so our Escape presses never count as yours
 let src = CGEventSource(stateID: .hidSystemState)
@@ -355,6 +357,24 @@ func element(_ cmd: [String: Any]) throws -> AXUIElement {
   return elements[id - 1]
 }
 
+// MARK: speech
+
+// Apple's on-device speech (macOS 26+): no download for the user, no account, audio stays on the Mac.
+// The first use of a language may fetch Apple's model for it once.
+func transcribe(_ path: String) async throws -> String {
+  guard #available(macOS 26, *) else { throw Fail("Apple speech needs macOS 26; set up Whisper instead") }
+  var found = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current)
+  if found == nil { found = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) }
+  guard let locale = found else { throw Fail("Apple speech doesn't support this language") }
+  let t = SpeechTranscriber(locale: locale, preset: .transcription)
+  if let req = try await AssetInventory.assetInstallationRequest(supporting: [t]) { try await req.downloadAndInstall() }
+  let analyzer = SpeechAnalyzer(modules: [t])
+  let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+  async let text: String = t.results.reduce("") { $0 + String($1.text.characters) }
+  try await analyzer.start(inputAudioFile: file, finishAfterFile: true)
+  return try await text.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
 // MARK: commands
 
 func point(_ cmd: [String: Any], _ key: String = "at") -> CGPoint? {
@@ -433,6 +453,12 @@ func handle(_ cmd: [String: Any], reply: @escaping ([String: Any]) -> Void) thro
   case "type":
     type(cmd["text"] as? String ?? "")
     reply([:])
+  case "transcribe":   // {file}: a WAV on disk -> {text}
+    let file = cmd["file"] as? String ?? ""
+    Task {
+      do { reply(["text": try await transcribe(file)]) }
+      catch { reply(["error": (error as? Fail)?.message ?? "\(error)"]) }
+    }
   case "paste":   // dictation: put text where the caret is via the clipboard, then give your clipboard back
     let board = NSPasteboard.general
     let saved = (board.pasteboardItems ?? []).map { item in

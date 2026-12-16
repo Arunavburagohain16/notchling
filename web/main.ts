@@ -302,7 +302,7 @@ function cancelListening() {
 /** Back to rest once the current state has had its minimum show; queued sooner, the controller drops it as stale. */
 const rest = (from: State) => window.setTimeout(() => { if (!forced && anim.current === from) play(anim.base); }, MIN_SHOW * 1000);
 async function send(text: string, spoken = false) {
-  spokenTurn = spoken && config.speak !== false;   // "speak": false in config.json = text-only replies
+  spokenTurn = spoken && prefs.speak;   // tray › Speak replies ("speak" in config.json without the app)
   chatHeard.textContent = text;
   handsTurn = false;   // a plain answer stays in the island, until his hands get involved
   document.body.classList.remove('replies-at-cursor');
@@ -496,8 +496,8 @@ function handle(ev: BuddyEvent) {
 }
 new EventSource('/stream').onmessage = (m) => { if (listen) handle(JSON.parse(m.data)); };
 // Desktop shell (electron/main.mjs) sets window.bobShell from the tray and calls shell().
-type ShellPrefs = { muted: boolean; demo: boolean };
-const prefs: ShellPrefs = { muted: true, demo: false };
+type ShellPrefs = { muted: boolean; demo: boolean; speak: boolean };
+const prefs: ShellPrefs = { muted: true, demo: false, speak: config.speak === true };
 let demoTimer = 0;
 function shell() {
   const next = (window as unknown as { bobShell?: ShellPrefs }).bobShell;

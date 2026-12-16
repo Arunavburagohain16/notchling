@@ -79,7 +79,7 @@ async function helper(): Promise<ChildProcess> {
 export async function act<T = Record<string, unknown>>(op: string, args: Record<string, unknown> = {}): Promise<T> {
   const p = await helper();
   const id = ++seq;
-  const wait = op === 'hold' ? Number(args.seconds ?? 1) * 1000 + 5000 : 15_000;
+  const wait = op === 'hold' ? Number(args.seconds ?? 1) * 1000 + 5000 : op === 'transcribe' ? 180_000 : 15_000;   // first use may fetch Apple's speech model
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => { replies.delete(id); reject(new HandsError('My hands did not answer in time.')); }, wait);
     replies.set(id, { resolve: (v) => { clearTimeout(t); resolve(v as T); }, reject: (e) => { clearTimeout(t); reject(e); } });

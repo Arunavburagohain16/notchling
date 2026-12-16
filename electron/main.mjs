@@ -15,8 +15,8 @@ const WIN = { width: 460, height: 340 };
 const stateFile = path.join(app.getPath('userData'), 'window.json');
 
 const load = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };
-const prefs = { muted: true, demo: false, ...load() };
-const save = () => fs.writeFileSync(stateFile, JSON.stringify({ muted: prefs.muted, demo: prefs.demo }));
+const prefs = { muted: true, demo: false, speak: false, ...load() };
+const save = () => fs.writeFileSync(stateFile, JSON.stringify({ muted: prefs.muted, demo: prefs.demo, speak: prefs.speak }));
 
 function place() {
   const { bounds } = screen.getPrimaryDisplay();
@@ -52,7 +52,7 @@ function applyPrefs() {
   win.setIgnoreMouseEvents(true, { forward: true });   // the page turns it off while the pointer is on the island
   // The page loads the model asynchronously; bob.shell() runs once it's ready.
   win.webContents.executeJavaScript(
-    `(window.bobShell = ${JSON.stringify({ muted: prefs.muted, demo: prefs.demo })}, window.bob?.shell?.())`,
+    `(window.bobShell = ${JSON.stringify({ muted: prefs.muted, demo: prefs.demo, speak: prefs.speak })}, window.bob?.shell?.())`,
   ).catch(() => {});
   buildMenu();
 }
@@ -85,6 +85,8 @@ function items() {
     } },
     { label: 'Dance!', click: () => fetch(`${URL}event`, { method: 'POST', body: '{"hook_event_name":"BobDance"}' }).catch(() => {}) },
     { type: 'separator' },
+    // Off by default: text shows instantly, speech starts a moment later (3–5 s with a cloned voice).
+    { label: 'Speak replies (slower)', sublabel: 'Text is instant; his voice starts a moment later', type: 'checkbox', checked: prefs.speak, click: () => toggle('speak') },
     { label: 'Mute', type: 'checkbox', checked: prefs.muted, click: () => toggle('muted') },
     { label: 'Demo mode', type: 'checkbox', checked: prefs.demo, click: () => toggle('demo') },
     { label: 'Open the test lab', click: () => shell.openExternal(`${URL}?lab`) },

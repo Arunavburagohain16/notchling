@@ -8,6 +8,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { HOME } from './brain.ts';
+import { act } from './hands.ts';
 
 const MODELS = path.join(HOME, 'models');
 
@@ -32,11 +33,16 @@ const VOCAB = ['Bob', 'Claude', 'Claude Code', 'Anthropic', 'Fn key', 'Whisper',
   'Photoshop', 'Premiere', 'DaVinci Resolve', 'Figma', 'npm', 'API', ...(settings.vocabulary ?? [])];
 export const hint = () => `Vocabulary: ${VOCAB.join(', ')}.`;
 
+/** Whisper when a model is installed (the "more accurate" upgrade), else Apple's built-in speech. */
 export async function transcribe(wav: Buffer): Promise<string> {
   const model = modelPath();
-  if (!model) throw new VoiceError(`No speech model: put a ggml-*.bin in ${MODELS}`);
   const file = path.join(os.tmpdir(), `bob-${crypto.randomUUID()}.wav`);
   fs.writeFileSync(file, wav);
+  if (!model) {
+    try { return (await act<{ text: string }>('transcribe', { file })).text ?? ''; }
+    catch (e) { throw new VoiceError(e instanceof Error ? e.message.replace(/^My hands said: /, '') : String(e)); }
+    finally { fs.rm(file, () => {}); }
+  }
   // English-only models (*.en.bin) can't auto-detect; the multilingual ones can.
   const lang = /\.en[.-]/.test(path.basename(model)) ? 'en' : settings.language ?? 'auto';
   try {
