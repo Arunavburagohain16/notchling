@@ -35,7 +35,7 @@ describe('risk check', () => {
 
   it('asks when the quick check fails', async () => {
     const broken = { messages: { create: async () => { throw new Error('offline'); } } } as unknown as Anthropic;
-    expect(await decide(broken, 'press Return', '', new AbortController().signal))
+    expect(await decide(() => broken, 'press Return', '', new AbortController().signal))
       .toEqual({ consequential: true, question: 'Go ahead and press Return?' });
   });
 });

@@ -2,6 +2,7 @@
 // for the app it goes into, then pasted where your caret is. "dictation": "raw" in config.json skips the model.
 import fs from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
+import { complete, models, provider } from './llm.ts';
 
 const raw = (JSON.parse(fs.readFileSync(new URL('../config.json', import.meta.url), 'utf8')) as { dictation?: string }).dictation === 'raw';
 
@@ -30,15 +31,21 @@ export async function tidy(heard: string, app: string): Promise<string> {
   if (NOISE.test(heard)) return '';
   if (raw) return heard;
   try {
+    const system = `${SYSTEM}\nIt goes into ${app || 'an app'}, written as ${styleFor(app)}.`;
+    const message = `<dictation>\n${heard}\n</dictation>`;
+    if (provider() !== 'claude') {   // Gemini or the local model
+      const text = (await complete({ system, messages: [{ role: 'user', content: message }] })).text;
+      return text && !/<\/?dictation>|^it goes into|^going into/i.test(text) ? text : heard;
+    }
     client ??= new Anthropic();
     const r = await client.messages.create({
-      model: 'claude-haiku-5-5',
+      model: models().fast,
       max_tokens: 2000,
       output_config: { effort: 'low' },
       // Where it goes lives in the instructions, so the message holds only your words: with nearly nothing
       // to tidy, the model once echoed a "Going into Claude…" header back as the text.
-      system: `${SYSTEM}\nIt goes into ${app || 'an app'}, written as ${styleFor(app)}.`,
-      messages: [{ role: 'user', content: `<dictation>\n${heard}\n</dictation>` }],
+      system,
+      messages: [{ role: 'user', content: message }],
     });
     const text = r.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('').trim();
     const echoed = /<\/?dictation>|^it goes into|^going into|written as (an email|a chat|a prompt|plain)/i.test(text);

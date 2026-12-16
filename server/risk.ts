@@ -3,6 +3,7 @@
 // the one case rules can't judge: pressing Return, which sends a chat message but only confirms a search.
 // ponytail: an unnamed button clicked by pixel passes; naming it needs the screenshot, i.e. a vision call.
 import type Anthropic from '@anthropic-ai/sdk';
+import { complete, models, provider } from './llm.ts';
 
 /** What an action lands on: from the element list, a hit test at a click, or the focused element. */
 export interface Target { role?: string; subrole?: string; name?: string; value?: string }
@@ -70,12 +71,19 @@ consequential: true when it would send, post, submit, delete, buy, pay, book, ac
 question: when consequential, one short line asking the user to allow it, such as "Send the message to Ana?"; otherwise "".`;
 
 /** The quick yes/no: text only (no screenshot), small and fast. Any failure counts as "ask". */
-export async function decide(client: Anthropic, action: string, context: string, signal: AbortSignal):
+export async function decide(client: () => Anthropic, action: string, context: string, signal: AbortSignal):
   Promise<{ consequential: boolean; question: string }> {
   const fallback = { consequential: true, question: `Go ahead and ${action}?` };
   try {
-    const r = await client.messages.create({
-      model: 'claude-haiku-5-5', max_tokens: 200, system: DECIDE_SYSTEM,
+    if (provider() !== 'claude') {   // Gemini or the local model: a JSON object, checked here
+      const r = await complete({ system: `${DECIDE_SYSTEM}\nReply with only a JSON object: {"consequential": true|false, "question": "..."}`,
+        messages: [{ role: 'user', content: `Action: ${action}\n\n${context}` }], json: true, maxTokens: 300, signal });
+      const out = JSON.parse(r.text.replace(/^```(?:json)?|```$/g, '').trim());
+      if (out.consequential === false) return { consequential: false, question: '' };
+      return { consequential: true, question: typeof out.question === 'string' && out.question ? out.question : fallback.question };
+    }
+    const r = await client().messages.create({
+      model: models().fast, max_tokens: 200, system: DECIDE_SYSTEM,
       output_config: {
         effort: 'low',
         format: {

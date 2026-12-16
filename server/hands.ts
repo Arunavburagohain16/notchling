@@ -6,6 +6,7 @@
 // ponytail: whether to ask is the model's call (ask_user); a code-level gate on risky keys would add a
 // second check if the model ever skips one.
 import Anthropic from '@anthropic-ai/sdk';
+import { asParts, asTools, complete, models, provider } from './llm.ts';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -189,6 +190,22 @@ export const STEP_TOOLS: Anthropic.ToolUnion[] = [
     { question: { type: 'string', description: 'One short line, such as "Send this email to Ana?"' } }),
 ];
 
+const xy = { type: 'array', items: { type: 'integer' }, description: '[x, y] in screenshot pixels.' };
+/** For Gemini and local models, which lack Claude's computer toolset: the same actions as plain tools, under
+ *  the same names, so plan() and perform() run them unchanged. */
+export const PLAIN_TOOLS = asTools([
+  ...(STEP_TOOLS.slice(1) as Anthropic.Tool[]),
+  own('left_click', 'Click at a point on the screenshot.', { coordinate: xy }),
+  own('double_click', 'Double-click at a point.', { coordinate: xy }),
+  own('right_click', 'Right-click at a point.', { coordinate: xy }),
+  own('type', 'Type text where the cursor is.', { text: { type: 'string' } }),
+  own('key', 'Press a key or shortcut, such as "Return", "Escape", "cmd+t" or "ctrl+Tab".', { text: { type: 'string' } }),
+  own('scroll', 'Scroll at a point.', { coordinate: xy, scroll_direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, scroll_amount: { type: 'integer' } }),
+  own('left_click_drag', 'Drag from one point to another.', { start_coordinate: xy, coordinate: xy }),
+  own('screenshot', 'Get a fresh screenshot next step.', {}),
+  own('wait', 'Wait a few seconds for the screen to settle.', { duration: { type: 'integer', description: 'Seconds, 1 to 10.' } }),
+]);
+
 export const SYSTEM = `You are the hands of Bob, the user's desktop buddy, working on the user's own Mac (macOS, a real computer, not a sandbox). Do the task you are given and nothing more.
 Each message shows one step: the task, what you did so far, the front app, its elements (the accessibility list: #id, role, name, value, and centre as x,y in screenshot pixels) and usually a screenshot. Choose the next actions; they run in order, and you then get a fresh view.
 - Prefer press_element and type_into: they're exact and don't move the user's pointer. Use open to start apps and web pages. Prefer keyboard shortcuts (super is the Command key). Click by pixel only when what you need isn't in the list.
@@ -238,8 +255,6 @@ async function open(target: string) {
 
 // ---- the task loop: a fresh request each step (task, short history, elements, one screenshot) ----
 
-const FAST = process.env.BOB_HANDS_MODEL ?? 'claude-haiku-5-5';
-const STRONG = 'claude-sonnet-5-5';   // takes over when the fast one stalls
 let current: AbortController | undefined;
 /** Steps the last task took, for the island's "Done · 6 steps". */
 export let stepsTaken = 0;
@@ -330,7 +345,9 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
     }
 
     say('thinking', 'on it');
-    client ??= new Anthropic();
+    const claude = provider() === 'claude';
+    if (claude) client ??= new Anthropic();
+    const { fast: FAST, strong: STRONG } = models();   // strong takes over when the fast one stalls
     const log: string[] = [];
     const granted = { n: 0 };
     let model = FAST, needShot = true, zoom: string | undefined, fails = 0, same = 0, last = '';
@@ -351,19 +368,27 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       if (needShot) content.push(image(await screenshot()));
       if (zoom) content.push({ type: 'text', text: 'The zoomed view you asked for:' }, image(zoom));
 
+      const ctx: Ctx = { scale, report, signal: ac.signal, task, app: front.app, log, elements, granted, step };
+      const did: Did[] = [];
+      if (!claude) {   // Gemini or the local model: one reply, then its actions in order
+        const r = await complete({ model, system: SYSTEM, messages: [{ role: 'user', content: asParts(content) }], tools: PLAIN_TOOLS, maxTokens: 1024, signal: ac.signal });
+        if (r.text) { notes.push(r.text); say('typing', r.text); }
+        console.log(`[bob] hands step ${step} ${model}: ${r.calls.length} actions, ${needShot ? 'screenshot' : 'no screenshot'}, ${elements.length} elements`);
+        if (!r.calls.length) return { state: 'done', notes };
+        did.push(...await perform(r.calls, ctx));
+      } else {
       // Streamed: each action runs the moment its call is complete, while he's still writing the next one.
-      const stream = client.messages.stream({
+      const stream = client!.messages.stream({
         model, max_tokens: 1024, output_config: { effort: 'low' }, tools: STEP_TOOLS,
         system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],   // tools + rules: cached
         messages: [{ role: 'user', content }],
       }, { signal: ac.signal });
-      const did: Did[] = [];
       let queue = Promise.resolve();
       stream.on('contentBlock', (b) => {
         if (b.type === 'text' && b.text.trim()) { notes.push(b.text.trim()); say('typing', b.text.trim()); }
         if (b.type !== 'tool_use') return;
         queue = queue.then(async () => {
-          if (!did.some((d) => d.failed)) did.push(...await perform([b], { scale, report, signal: ac.signal, task, app: front.app, log, elements, granted, step }));
+          if (!did.some((d) => d.failed)) did.push(...await perform([b], ctx));
         });
       });
       let reply: Anthropic.Message;
@@ -373,6 +398,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       console.log(`[bob] hands step ${step} ${model}: ${u.input_tokens} in (+${u.cache_read_input_tokens ?? 0} cached), ${u.output_tokens} out, ${needShot ? 'screenshot' : 'no screenshot'}, ${elements.length} elements`);
       if (reply.stop_reason === 'refusal') return { state: 'refused', notes: [...notes, 'I declined that one.'] };
       if (!reply.content.some((b) => b.type === 'tool_use')) return { state: 'done', notes };
+      }
 
       log.push(...did.map((d) => `${step}. ${d.line}`));
       zoom = did.find((d) => d.zoom)?.zoom;
@@ -505,12 +531,11 @@ async function gate(name: string, input: Record<string, any>, ctx: Ctx): Promise
 
   let verdict = check(name, input, target);
   if ('decide' in verdict) {
-    client ??= new Anthropic();
     const context = `Task: ${ctx.task}
 Front app: ${ctx.app}
 Recent actions:
 ${ctx.log.slice(-5).join('\n') || '(none)'}`;
-    const d = await decide(client, verdict.decide, context, ctx.signal);
+    const d = await decide(() => (client ??= new Anthropic()), verdict.decide, context, ctx.signal);
     verdict = d.consequential ? { ask: d.question } : { allow: true };
   }
   if ('refuse' in verdict) {

@@ -17,8 +17,8 @@ const WIN = { width: 460, height: 340 };
 const stateFile = path.join(app.getPath('userData'), 'window.json');
 
 const load = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };
-const prefs = { muted: true, demo: false, speak: false, sessions: true, ...load() };
-const save = () => fs.writeFileSync(stateFile, JSON.stringify({ muted: prefs.muted, demo: prefs.demo, speak: prefs.speak, sessions: prefs.sessions }));
+const prefs = { muted: true, demo: false, speak: false, sessions: true, provider: 'claude', ...load() };
+const save = () => fs.writeFileSync(stateFile, JSON.stringify({ muted: prefs.muted, demo: prefs.demo, speak: prefs.speak, sessions: prefs.sessions, provider: prefs.provider }));
 
 function place() {
   const { bounds } = screen.getPrimaryDisplay();
@@ -59,6 +59,11 @@ function applyPrefs() {
   buildMenu();
 }
 
+/** Tray › Thinks with: tell the server (it may still be starting, so retry a few times). */
+function sendProvider(tries = 20) {
+  fetch(`${URL}model`, { method: 'POST', body: JSON.stringify({ provider: prefs.provider }) })
+    .catch(() => { if (tries > 0) setTimeout(() => sendProvider(tries - 1), 1000); });
+}
 function toggle(key) { prefs[key] = !prefs[key]; save(); applyPrefs(); }
 
 /** ⇧⌘Space: hands-free listening on/off (web/main.ts). Tray: the same, or type instead. */
@@ -90,6 +95,12 @@ function items() {
     // Off by default: text shows instantly, speech starts a moment later (3–5 s with a cloned voice).
     { label: 'Speak replies (slower)', sublabel: 'Text is instant; his voice starts a moment later', type: 'checkbox', checked: prefs.speak, click: () => toggle('speak') },
     { label: 'Show Claude Code sessions', sublabel: 'Their tiles on hover and their questions', type: 'checkbox', checked: prefs.sessions, click: () => toggle('sessions') },
+    { label: 'Thinks with', submenu: [
+      ['claude', 'Claude', 'ANTHROPIC_API_KEY in ~/.bob/.env'],
+      ['gemini', 'Gemini', 'GEMINI_API_KEY in ~/.bob/.env'],
+      ['local', 'Local model (stays on this Mac)', 'Ollama or LM Studio running'],
+    ].map(([id, label, sublabel]) => ({ label, sublabel, type: 'radio', checked: prefs.provider === id,
+      click: () => { prefs.provider = id; save(); sendProvider(); buildMenu(); } })) },
     { label: 'Mute', type: 'checkbox', checked: prefs.muted, click: () => toggle('muted') },
     { label: 'Demo mode', type: 'checkbox', checked: prefs.demo, click: () => toggle('demo') },
     { label: 'Open the test lab', click: () => shell.openExternal(`${URL}?lab`) },
@@ -135,6 +146,7 @@ app.whenReady().then(() => {
   tray.setToolTip('Bob');
   createWindow();
   buildMenu();
+  sendProvider();
   // Another app may own ⇧⌘Space already; macOS then refuses it without an error, so say so.
   if (!globalShortcut.register(TALK, () => talk())) console.warn(`[bob] ${TALK} is taken by another app; use the tray's Talk to me or click the island`);
   else console.log(`[bob] talk shortcut: ${TALK}`);

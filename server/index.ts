@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { provider, setProvider } from './llm.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -282,6 +283,17 @@ server.on('request', (req, res) => {
   if (req.method === 'POST' && path === '/focus') return handleFocus(req, res);
   if (req.method === 'POST' && path === '/pomodoro') return handlePomodoro(req, res);
   if (req.method === 'POST' && path === '/confirm') return handleConfirm(req, res);
+  if (req.method === 'POST' && path === '/model') {   // tray › Thinks with: {"provider": "claude"|"gemini"|"local"}
+    let body = '';
+    req.on('data', (c: Buffer) => { if (body.length < 1024) body += c; });
+    req.on('end', () => {
+      let p = provider();
+      try { p = setProvider(JSON.parse(body).provider); } catch { /* keep it */ }
+      console.log(`[bob] thinking with ${p}`);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ provider: p }));
+    });
+    return;
+  }
   if (req.method === 'POST' && path === '/stop') { stop(); return res.writeHead(204).end(); }
   if (req.method === 'POST' && path === '/say') {   // the island's status line, shown beside his cursor instead
     let body = '';

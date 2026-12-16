@@ -1,16 +1,16 @@
 // The chat brain: persona files from ~/.bob + a short "right now" note + the conversation so far.
-// The only outbound call Bob makes, and only once you've given it an API key.
+// Claude by default; Gemini or a local model when the tray says so (server/llm.ts).
 import Anthropic from '@anthropic-ai/sdk';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { BuddyEvent } from './events.ts';
 import { TOOLS, useTool } from './hands.ts';
+import { asParts, asTools, complete, LLMError, models, NAME, provider, type Msg } from './llm.ts';
 
 export const HOME = process.env.BOB_HOME ?? path.join(os.homedir(), '.bob');
 // ~/.bob/.env holds ANTHROPIC_API_KEY; vars already in the environment win.
 try { process.loadEnvFile(path.join(HOME, '.env')); } catch { /* no file: chat says it needs a key */ }
-const MODEL = 'claude-haiku-5-5';    // the cheapest Claude: short replies for a speech bubble
 const MAX_TURNS = 20;                // ponytail: in-memory history, lost on restart until Phase 3 memory
 const RECENT = 30 * 60_000;
 
@@ -62,13 +62,14 @@ const MAX_STEPS = 6;   // tool rounds per message; the last round must answer in
 export async function chat(text: string, now: string, onText: (delta: string) => void, report: (ev: BuddyEvent) => void): Promise<void> {
   busy = true;
   try {
+    if (provider() !== 'claude') return await chatOther(text, now, onText, report);
     client ??= new Anthropic();
     const user: Anthropic.MessageParam = { role: 'user', content: `<now>\n${now}\n</now>\n\n${text}` };
     const turn: Anthropic.MessageParam[] = [user];
     let said = '';
     for (let step = 1; ; step++) {
       const stream = client.messages.stream({
-        model: MODEL,
+        model: models().fast,   // the cheapest: short replies for a speech bubble
         max_tokens: 4000,
         output_config: { effort: 'low' },
         tools: TOOLS,
@@ -97,12 +98,39 @@ export async function chat(text: string, now: string, onText: (delta: string) =>
   }
 }
 
+/** The same turn with Gemini or the local model: no streaming, the reply lands whole. */
+async function chatOther(text: string, now: string, onText: (delta: string) => void, report: (ev: BuddyEvent) => void) {
+  const user = `<now>\n${now}\n</now>\n\n${text}`;
+  const past = history.map((m): Msg => (m.role === 'user' ? { role: 'user', content: String(m.content) } : { role: 'assistant', content: String(m.content) }));
+  const turn: Msg[] = [{ role: 'user', content: user }];
+  let said = '';
+  for (let step = 1; ; step++) {
+    const r = await complete({ system: persona(), messages: [...past, ...turn], tools: step < MAX_STEPS ? asTools(TOOLS) : undefined, maxTokens: 1500 });
+    if (r.text) { onText((said ? ' ' : '') + r.text); said += r.text; }
+    if (!r.calls.length) break;
+    turn.push(r.message);
+    const shots: Msg[] = [];
+    for (const c of r.calls) {
+      const out = await useTool({ type: 'tool_use', id: c.id, name: c.name, input: c.input } as Anthropic.ToolUseBlock, report);
+      const content = typeof out.content === 'string' ? out.content : asParts(out.content as Anthropic.ContentBlockParam[]);
+      // Tool results carry text only in this format: a screenshot follows as a picture from the user.
+      turn.push({ role: 'tool', tool_call_id: c.id, content: typeof content === 'string' ? content : 'The screenshot is in the next message.' });
+      if (typeof content !== 'string') shots.push({ role: 'user', content });
+    }
+    turn.push(...shots);
+  }
+  history.push({ role: 'user', content: user }, { role: 'assistant', content: said || '(done)' });
+  if (history.length > MAX_TURNS * 2) history.splice(0, 2);
+}
+
 function explain(e: unknown): string {
+  if (e instanceof LLMError) return e.message;
   if (e instanceof Anthropic.AuthenticationError) return 'My API key was rejected. Check ANTHROPIC_API_KEY.';
   if (e instanceof Anthropic.RateLimitError) return "I'm rate-limited. Try me again in a minute.";
   if (e instanceof Anthropic.APIConnectionError) return "I can't reach Anthropic right now.";
   if (e instanceof Anthropic.APIError) return `Something broke on the API side (${e.status}).`;
   if (e instanceof Anthropic.AnthropicError) return 'I need an API key to think: set ANTHROPIC_API_KEY and restart me.';
+  if (provider() !== 'claude') console.error(`[bob] ${NAME[provider()]} chat failed:`, e);
   console.error('[bob] chat failed:', e);
   return 'Something went wrong. The server log has details.';
 }
