@@ -9,6 +9,15 @@ Bob is a small furry creature who lives in your Mac's notch. He keeps an eye on 
 
 macOS only (Apple Silicon recommended).
 
+## Install the app
+
+```bash
+npm install
+npm run package -- --install   # builds "Bob the Notchling.app" and puts it in /Applications
+```
+
+Open it from Applications: Bob starts his own server, lives in the notch with his face in the menu bar, and logs to `~/.bob/app.log`. Then hook him into Claude Code with `npx bob install`. `npm run icons` rebuilds the app and menu bar icons from `assets/concept/view-front.png`.
+
 ## Quick start
 
 ```bash

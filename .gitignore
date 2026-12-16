@@ -1,6 +1,6 @@
-node_modules
-dist
 *.log
 .DS_Store
-rig-work
+dist
 native/.build
+node_modules
+rig-work

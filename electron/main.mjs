@@ -1,7 +1,9 @@
 // Desktop shell: a frameless, transparent, always-on-top window at the top of the screen showing the page
 // (the island), a tray menu, and the same menu on right-click.
 import { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, screen, shell } from 'electron';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const PORT = process.env.BOB_PORT ?? '4848';
@@ -110,6 +112,21 @@ ipcMain.on('keys', (_e, on) => {
 // One Bob per port: a second launch (npm run dev twice, say) just shows the one already running.
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => win?.showInactive());
+
+// Installed as Bob the Notchling.app: start the server ourselves, on Electron's own Node, logging to
+// ~/.bob/app.log. (`npm run dev` starts it the other way round.) If one is already running it just exits.
+let server;
+if (app.isPackaged) {
+  const home = process.env.BOB_HOME ?? path.join(os.homedir(), '.bob');
+  fs.mkdirSync(home, { recursive: true });
+  const log = fs.openSync(path.join(home, 'app.log'), 'a');
+  server = spawn(process.execPath, [path.join(app.getAppPath(), 'server/index.ts')], {
+    cwd: app.getAppPath(), stdio: ['ignore', log, log],
+    // Opened from Finder, PATH is bare: add Homebrew's, for whisper-cli.
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? '/usr/bin:/bin'}` },
+  });
+}
+app.on('will-quit', () => server?.kill());
 
 app.whenReady().then(() => {
   app.dock?.hide(); // lives in the island, not the Dock
