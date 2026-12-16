@@ -281,7 +281,7 @@ const chatHeard = chatBox.querySelector<HTMLElement>('.heard')!;
 const chatReply = chatBox.querySelector<HTMLElement>('.reply')!;
 const chatInput = chatBox.querySelector('input')!;
 const CHAT_LINGER = 30_000;
-const speaker = new Speaker(config.voice, !!config.voiceClone);
+const speaker = new Speaker(config.voice, true);   // server voice first (bundled Kokoro or your clone), macOS voice as fallback
 let chatTimer = 0, spokenTurn = false, conversing = false;
 type Recording = ReturnType<typeof record> & { cancelled?: boolean };
 let recording: Recording | undefined;
@@ -520,6 +520,8 @@ function shell() {
   const next = (window as unknown as { bobShell?: ShellPrefs }).bobShell;
   if (!next) return;
   Object.assign(prefs, next);
+  // Spoken replies on: get his voice loading now (~8 s), so the first answer isn't in the fallback voice.
+  if (prefs.speak) fetch('/speak', { method: 'POST', body: JSON.stringify({ text: 'Hi.' }) }).catch(() => {});
   clearTimeout(demoTimer);
   if (!prefs.demo) return;
   let i = 0;

@@ -3,11 +3,15 @@
 # Signed ad hoc: fine on this Mac; a release needs a Developer ID signature and notarization.
 set -e
 cd "$(dirname "$0")/.."
+# Bob's voice ships inside: fetch the model into node_modules once (~90 MB), so users download nothing.
+M=node_modules/@huggingface/transformers/.cache/onnx-community/Kokoro-82M-v1.0-ONNX/onnx/model_quantized.onnx
+[ -f "$M" ] || node -e "import('./server/kokoro.ts').then(async (k) => { k.startKokoro(); while (!k.kokoroReady()) await new Promise((r) => setTimeout(r, 500)); process.exit(0) })" || true   # onnxruntime may crash on exit
+[ -f "$M" ] || { echo "couldn't fetch Bob's voice model"; exit 1; }
 mkdir -p native/.build && swiftc -O native/hands.swift -o native/.build/bob-hands   # ship the helper built
 npx --yes @electron/packager . "Bob the Notchling" --platform=darwin --arch=arm64 --out=dist --overwrite \
   --icon=assets/icon/bob.icns --app-bundle-id=com.notchling.bob --app-category-type=public.app-category.productivity \
   --extend-info=scripts/Info.extra.plist --no-prune --no-asar \
-  --ignore='^/(dist|test|docs|\.git|\.claude|rig-work)($|/)' --ignore='\.log$' --ignore='^/node_modules/(electron|typescript|vitest|@vitest|@types)($|/)'
+  --ignore='^/(dist|test|docs|\.git|\.claude|rig-work)($|/)' --ignore='\.log$' --ignore='^/node_modules/(electron|typescript|vitest|@vitest|@types|onnxruntime-web)($|/)' --ignore='^/node_modules/onnxruntime-node/bin/napi-v[0-9]+/(linux|win32)($|/)'
 APP="dist/Bob the Notchling-darwin-arm64/Bob the Notchling.app"
 codesign --force --deep --sign - "$APP"
 if [ "$1" = "--install" ] || [ "$2" = "--install" ]; then

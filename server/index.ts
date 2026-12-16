@@ -10,6 +10,7 @@ import { chat, describeNow, isBusy, type Activity } from './brain.ts';
 import { act, answer, HandsError, instant, openSetup, runTask, sayAtCursor, showCursor, stop, taskApp, watchFn } from './hands.ts';
 import { tidy } from './dictate.ts';
 import { cloneReady, speakClone, startCloneVoice, transcribe, VoiceError } from './voice.ts';
+import { kokoroReady, speakKokoro, startKokoro } from './kokoro.ts';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.BOB_PORT ?? 4848);
@@ -144,7 +145,8 @@ function handleListen(req: http.IncomingMessage, res: http.ServerResponse) {
   req.on('error', () => res.destroy());
 }
 
-/** POST /speak {"text": "one sentence"} -> WAV in your cloned voice, or 503 (the page then uses the system voice). */
+/** POST /speak {"text": "one sentence"} -> WAV in the cloned voice if set up, else Bob's bundled voice; 503 while it
+ * loads (the page then uses the system voice). */
 function handleSpeak(req: http.IncomingMessage, res: http.ServerResponse) {
   let body = '';
   req.on('data', (c: Buffer) => { if (body.length < 8192) body += c; });
@@ -152,9 +154,9 @@ function handleSpeak(req: http.IncomingMessage, res: http.ServerResponse) {
     let text = '';
     try { text = String(JSON.parse(body).text ?? '').trim().slice(0, 1000); } catch { /* empty: rejected below */ }
     if (!text) return res.writeHead(400).end();
-    if (!cloneReady()) return res.writeHead(503).end();
+    if (!cloneReady() && !kokoroReady()) { startKokoro(); return res.writeHead(503).end(); }
     try {
-      const wav = await speakClone(text);
+      const wav = cloneReady() ? await speakClone(text) : await speakKokoro(text);
       res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length }).end(wav);
     } catch (e) {
       if (!(e instanceof VoiceError)) console.error('[bob] speak failed:', e instanceof Error ? e.message : e);
