@@ -1,13 +1,49 @@
-# Bob the Notchling
+<p align="center">
+  <img src="assets/icon/bob.png" width="128" height="128" alt="Bob the Notchling app icon">
+</p>
 
-Bob is a small furry creature who lives in your Mac's notch. He keeps an eye on your Claude Code sessions, does things on your Mac when you ask, and types what you say wherever your cursor is.
+<h1 align="center">Bob the Notchling</h1>
+
+<p align="center">
+  A small furry creature who lives in your Mac's notch.<br>
+  He keeps an eye on your Claude Code sessions, does things on your Mac when you ask,<br>
+  and types what you say wherever your cursor is.
+</p>
+
+<p align="center"><b>macOS only</b> (Apple Silicon recommended) · bring your own Anthropic API key · MIT</p>
+
+<p align="center">
+  <img src="docs/images/idle.svg" width="880" alt="Bob at rest in the notch, with the hint: Click to talk · ⇧⌘Space to speak">
+</p>
 
 - **Your Claude Code sessions, at a glance.** He reacts as each session reads, edits, runs and finishes. Only a question breaks through; hover the island for one card per session, named by what you asked it, with the ones that finished while you weren't looking kept until you open them. PR ready, tests or a deploy failing, a meeting about to start and your focus timer get cards too.
 - **Hands.** Ask him to do something on your Mac and he does it while you watch, with his own cursor, asking **Allow / Cancel** before anything consequential.
 - **Talk and dictate.** ⇧⌘Space to talk to him hands-free. Hold **Fn** anywhere to dictate: what you say is cleaned up for the app in front (an email, a chat message, a prompt) and typed where your caret is.
 - **Bring your own key.** Speech is transcribed on your Mac; chat, hands and dictation clean-up use your Anthropic API key with Claude Haiku, which costs a typical user a few dollars a month or less.
 
-macOS only (Apple Silicon recommended).
+## A look at the island
+
+*Illustrations of the island's states, drawn from the app's own styles.*
+
+**He does the task while you watch.** The island shows what his hands are doing now and which step he's on, with a **Stop** button. A blue ring around his face means he's working.
+
+<p align="center"><img src="docs/images/working.svg" width="880" alt="Working: Pressing “Search” in Contacts, Step 3 · search for Jev in Contacts, a Stop button and a blue progress bar"></p>
+
+**He asks before anything consequential.** **Return** allows and **Esc** cancels from any app. The orange bar runs out over 2 minutes; no answer counts as Cancel.
+
+<p align="center"><img src="docs/images/asking.svg" width="880" alt="Asking: On your Mac · Needs your OK, a question, and Cancel (esc) / Allow (↩) buttons over an orange countdown bar"></p>
+
+**He tells you when it's done**, in one line beside the notch.
+
+<p align="center"><img src="docs/images/done.svg" width="880" alt="Done: a green tick, Done · Jev's card is open, 6 steps"></p>
+
+**Setup takes one click.** The first time, he lists the two permissions his hands need and ticks each one off as you allow it.
+
+<p align="center"><img src="docs/images/setup.svg" width="880" alt="Setup: Accessibility and Screen Recording checklist with an Open Settings button"></p>
+
+**Hover the island for your Claude Code sessions**, one tile each, with the one that needs you first. Turn them off in the menu bar with **Show Claude Code sessions**.
+
+<p align="center"><img src="docs/images/sessions.svg" width="880" alt="Claude Code session tiles under the island: one waiting for Allow / Cancel, one working, one with a PR ready, one done"></p>
 
 ## Install the app
 
@@ -119,7 +155,7 @@ Ask him to do something ("open my calendar and move standup to 3", "what's on my
 
 ## The island
 
-Bob lives in a black island around the notch (or a small pill at the top of the screen on Macs without one), on every desktop, with no Dock icon. Clicks pass through everywhere except the island. Hover it for the cards; click a card to land on that session, PR, meeting link or app. The tray menu has **Listen hands-free**, **Type to me**, **Focus timer**, **Mute** (on by default), **Demo mode**, **Dance!**, **Show/Hide** and **Quit**.
+Bob lives in a black island around the notch (or a small pill at the top of the screen on Macs without one), on every desktop, with no Dock icon. Clicks pass through everywhere except the island. Hover it for the cards; click a card to land on that session, PR, meeting link or app. The tray menu has **Listen hands-free**, **Type to me**, **Focus timer**, **Speak replies**, **Show Claude Code sessions** (their tiles and questions; off leaves only his own), **Mute** (on by default), **Demo mode**, **Dance!**, **Show/Hide** and **Quit**.
 
 If a Bob server is already running, `npm run dev` just opens the window against it.
 
