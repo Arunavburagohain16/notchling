@@ -1,5 +1,5 @@
-// The README's island pictures (docs/images/*.png), captured from the app's own page with sample events.
-// Needs Bob running (npm run dev, or the app) on 127.0.0.1:4848. Your Bob isn't affected: this page ignores live events.
+// The README's island pictures (docs/images/*.webp), captured from the app's own page with sample events.
+// Needs Bob running (npm run dev, or the app) on 127.0.0.1:4848, and cwebp (brew install webp). Your Bob isn't affected: this page ignores live events.
 //   npx electron scripts/readme-shots/main.cjs            every picture
 //   npx electron scripts/readme-shots/main.cjs working    just one
 const { app, BrowserWindow } = require('electron');
@@ -43,8 +43,13 @@ async function shoot(shot) {
   if (shot.hover) await js(`document.getElementById('island').dispatchEvent(new PointerEvent('pointerenter'))`);
   await wait(1800);   // the island's springs settle
   const img = await win.webContents.capturePage();
-  fs.writeFileSync(path.join(OUT, `${shot.name}.png`), img.toPNG());
-  console.log(`docs/images/${shot.name}.png`, img.getSize());
+  // WebP: a third the size of JPEG and a tenth of PNG, so the README loads fast.
+  const png = path.join(require('os').tmpdir(), `readme-${shot.name}.png`), webp = path.join(OUT, `${shot.name}.webp`);
+  fs.writeFileSync(png, img.toPNG());
+  const out = spawnSync('cwebp', ['-quiet', '-q', '88', '-m', '6', png, '-o', webp]);
+  fs.rmSync(png);
+  if (out.error || out.status) throw new Error('cwebp failed (brew install webp)');
+  console.log(`docs/images/${shot.name}.webp`, img.getSize(), `${Math.round(fs.statSync(webp).size / 1024)} KB`);
 }
 
 const only = SHOTS.find((s) => s.name === process.argv.at(-1));
