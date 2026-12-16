@@ -1,0 +1,523 @@
+// Bob's hands on macOS: moves and clicks the mouse, types, presses keys, scrolls, draws his drop cursor
+// gliding to each target, and watches for Esc pressed twice (the stop key). Screenshots are taken by the
+// server with `screencapture`; this helper only acts.
+// Protocol: one JSON object per line on stdin ({id, op, ...}); one reply per line on stdout ({id, ok} or
+// {id, error}), plus {"event":"stop"} whenever you press Esc twice, and {"event":"fn","down":bool} (or
+// "cancel") for hold-Fn dictation.
+// Built by server/hands.ts with `swiftc -O native/hands.swift -o native/.build/bob-hands`.
+// Coordinates are global points, origin top-left of the main display (what CGEvent uses).
+import AppKit
+import ApplicationServices
+
+let MARK: Int64 = 0x4D494E49            // tags our own events, so our Escape presses never count as yours
+let src = CGEventSource(stateID: .hidSystemState)
+
+func send(_ obj: [String: Any]) {
+  guard let data = try? JSONSerialization.data(withJSONObject: obj), let s = String(data: data, encoding: .utf8) else { return }
+  FileHandle.standardOutput.write((s + "\n").data(using: .utf8)!)
+}
+
+func post(_ e: CGEvent?) {
+  guard let e else { return }
+  e.setIntegerValueField(.eventSourceUserData, value: MARK)
+  e.post(tap: .cghidEventTap)
+}
+
+// MARK: keys
+
+let CODES: [String: CGKeyCode] = [
+  "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13,
+  "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25,
+  "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38,
+  "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "`": 50,
+  "return": 36, "enter": 36, "kp_enter": 76, "tab": 48, "space": 49, "backspace": 51, "escape": 53, "esc": 53,
+  "delete": 117, "forwarddelete": 117, "home": 115, "end": 119, "pageup": 116, "prior": 116, "pagedown": 121,
+  "next": 121, "left": 123, "right": 124, "down": 125, "up": 126, "arrowleft": 123, "arrowright": 124,
+  "arrowdown": 125, "arrowup": 126, "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98,
+  "f8": 100, "f9": 101, "f10": 109, "f11": 103, "f12": 111,
+]
+let MODS: [String: CGEventFlags] = [
+  "cmd": .maskCommand, "command": .maskCommand, "super": .maskCommand, "meta": .maskCommand, "win": .maskCommand,
+  "ctrl": .maskControl, "control": .maskControl, "alt": .maskAlternate, "option": .maskAlternate,
+  "shift": .maskShift, "fn": .maskSecondaryFn,
+]
+
+/// "ctrl+shift+Tab" → (flags, keycode of the last non-modifier key, if any).
+func parse(_ combo: String) throws -> (CGEventFlags, CGKeyCode?) {
+  var flags = CGEventFlags()
+  var key: CGKeyCode?
+  for part in combo.split(separator: "+").map({ $0.lowercased().replacingOccurrences(of: "_", with: "") }) {
+    if let m = MODS[part] { flags.insert(m) }
+    else if let k = CODES[part] { key = k }
+    else { throw Fail("unknown key \(part)") }
+  }
+  return (flags, key)
+}
+
+func press(_ combo: String, repeats: Int = 1) throws {
+  let (flags, key) = try parse(combo)
+  guard let key else { throw Fail("no key in \(combo)") }
+  for _ in 0..<max(1, repeats) {
+    for down in [true, false] {
+      let e = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: down)
+      e?.flags = flags
+      post(e)
+    }
+    usleep(12_000)
+  }
+}
+
+func type(_ text: String) {
+  for (i, line) in text.components(separatedBy: "\n").enumerated() {
+    if i > 0 { try? press("return") }
+    let units = Array(line.utf16)
+    var at = 0
+    while at < units.count {   // key events carry at most ~20 UTF-16 units each
+      let chunk = Array(units[at..<min(at + 16, units.count)])
+      for down in [true, false] {
+        let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down)
+        e?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+        post(e)
+      }
+      at += 16
+      usleep(8_000)
+    }
+  }
+}
+
+// MARK: mouse
+
+struct Fail: Error { let message: String; init(_ m: String) { message = m } }
+
+var held = CGEventFlags()
+func pointer() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
+
+func mouse(_ type: CGEventType, _ at: CGPoint, _ button: CGMouseButton = .left, clicks: Int = 1, flags: CGEventFlags = []) {
+  let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: at, mouseButton: button)
+  e?.setIntegerValueField(.mouseEventClickState, value: Int64(clicks))
+  e?.flags = flags.union(held)
+  post(e)
+}
+
+func click(_ at: CGPoint, _ button: CGMouseButton, count: Int, flags: CGEventFlags) {
+  let (down, up): (CGEventType, CGEventType) =
+    button == .left ? (.leftMouseDown, .leftMouseUp) : button == .right ? (.rightMouseDown, .rightMouseUp) : (.otherMouseDown, .otherMouseUp)
+  mouse(.mouseMoved, at)
+  for n in 1...count {
+    mouse(down, at, button, clicks: n, flags: flags)
+    mouse(up, at, button, clicks: n, flags: flags)
+    usleep(40_000)
+  }
+}
+
+func scroll(_ at: CGPoint, _ dir: String, _ amount: Int, flags: CGEventFlags) {
+  mouse(.mouseMoved, at)
+  let dy: Int32 = dir == "up" ? 3 : dir == "down" ? -3 : 0
+  let dx: Int32 = dir == "left" ? 3 : dir == "right" ? -3 : 0
+  for _ in 0..<max(1, amount) {   // one wheel click ≈ 3 lines
+    let e = CGEvent(scrollWheelEvent2Source: src, units: .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0)
+    e?.flags = flags
+    post(e)
+    usleep(20_000)
+  }
+}
+
+// MARK: his cursor: a drop in system blue that glides to each target before he acts
+
+final class Drop: NSView {
+  override func draw(_ dirtyRect: NSRect) {
+    let ctx = NSGraphicsContext.current!.cgContext
+    let r: CGFloat = 10, c = CGPoint(x: 15, y: 13)   // tip at (5, 23): top-left, like a pointer
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: c.x - r, y: c.y + r))
+    path.addLine(to: CGPoint(x: c.x, y: c.y + r))
+    path.addArc(center: c, radius: r, startAngle: .pi / 2, endAngle: .pi, clockwise: true)
+    path.closeSubpath()
+    ctx.setShadow(offset: CGSize(width: 0, height: -1.5), blur: 5, color: NSColor.black.withAlphaComponent(0.4).cgColor)
+    ctx.addPath(path)
+    ctx.setFillColor(NSColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 1).cgColor)   // #0A84FF
+    ctx.fillPath()
+    ctx.setShadow(offset: .zero, blur: 0)
+    ctx.addPath(path)
+    ctx.setStrokeColor(NSColor.white.cgColor)
+    ctx.setLineWidth(2)
+    ctx.strokePath()
+  }
+}
+
+let TIP = CGPoint(x: 5, y: 23)   // the drop's tip inside its 30×30 window (bottom-left origin)
+let cursor: NSWindow = {
+  let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 30, height: 30), styleMask: .borderless, backing: .buffered, defer: false)
+  w.isOpaque = false
+  w.backgroundColor = .clear
+  w.hasShadow = false
+  w.ignoresMouseEvents = true
+  w.level = .screenSaver
+  w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+  w.sharingType = .none            // left out of screenshots, so it never confuses him
+  w.contentView = Drop(frame: w.contentRect(forFrameRect: w.frame))
+  return w
+}()
+
+/// Top-left points → where the window's origin goes so its tip lands there.
+func origin(_ p: CGPoint) -> NSPoint {
+  let h = NSScreen.screens.first?.frame.height ?? 0
+  return NSPoint(x: p.x - TIP.x, y: h - p.y - TIP.y)
+}
+
+// Between tasks the drop trails your pointer like a buddy (follow), and what he says shows in a bubble beside it.
+var follow = true
+let BUBBLE_TEXT_WIDTH: CGFloat = 300   // wraps past this: his replies are sentences, not labels
+let bubbleText: NSTextField = {
+  let t = NSTextField(wrappingLabelWithString: "")
+  t.font = .systemFont(ofSize: 13, weight: .medium)
+  t.textColor = .white
+  t.preferredMaxLayoutWidth = BUBBLE_TEXT_WIDTH
+  t.maximumNumberOfLines = 14
+  t.lineBreakMode = .byTruncatingTail
+  return t
+}()
+let bubble: NSWindow = {
+  let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 26), styleMask: .borderless, backing: .buffered, defer: false)
+  w.isOpaque = false
+  w.backgroundColor = .clear
+  w.hasShadow = true
+  w.ignoresMouseEvents = true
+  w.level = .screenSaver
+  w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+  w.sharingType = .none
+  let v = NSView()
+  v.wantsLayer = true
+  v.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.88).cgColor
+  v.layer?.cornerRadius = 13
+  v.addSubview(bubbleText)
+  w.contentView = v
+  return w
+}()
+var bubbleHide: DispatchWorkItem?
+/// Shows `text` beside the drop for `ms` (0: until the next say); empty text hides it.
+func say(_ text: String, ms: Int) {
+  bubbleHide?.cancel()
+  guard !text.isEmpty else { return bubble.orderOut(nil) }
+  bubbleText.stringValue = text
+  let size = bubbleText.fittingSize
+  let width = min(BUBBLE_TEXT_WIDTH, ceil(size.width)) + 24
+  let height = max(26, ceil(size.height) + 12)
+  bubbleText.frame = NSRect(x: 12, y: (height - size.height) / 2, width: width - 24, height: ceil(size.height))
+  bubble.contentView?.layer?.cornerRadius = height > 30 ? 14 : 13
+  bubble.setContentSize(NSSize(width: width, height: height))
+  place()
+  if cursor.isVisible { bubble.orderFrontRegardless() }
+  guard ms > 0 else { return }
+  let hide = DispatchWorkItem { bubble.orderOut(nil) }
+  bubbleHide = hide
+  DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms), execute: hide)
+}
+/// The bubble hangs just right of the drop, its first line level with it; flips left or up to stay on screen.
+func place() {
+  let f = cursor.frame, b = bubble.frame.size
+  let screen = (NSScreen.screens.first { $0.frame.contains(f.origin) } ?? NSScreen.main)?.visibleFrame ?? .zero
+  var x = f.maxX - 2, y = f.minY + 26 - b.height
+  if x + b.width > screen.maxX { x = f.minX - b.width + 2 }
+  if y < screen.minY { y = f.maxY }
+  bubble.setFrameOrigin(NSPoint(x: x, y: y))
+}
+// 60 times a second: in follow mode, ease the drop toward a spot just below-right of your pointer.
+Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { _ in
+  guard cursor.isVisible else { return }
+  if follow {
+    let p = pointer(), goal = origin(CGPoint(x: p.x + 16, y: p.y + 20)), o = cursor.frame.origin
+    let next = NSPoint(x: o.x + (goal.x - o.x) * 0.2, y: o.y + (goal.y - o.y) * 0.2)
+    if abs(next.x - o.x) > 0.1 || abs(next.y - o.y) > 0.1 { cursor.setFrameOrigin(next) }
+  }
+  if bubble.isVisible { place() }
+}
+
+/// Glides the drop to `p` (when shown), then runs `then`.
+func glide(_ p: CGPoint, then: @escaping () -> Void) {
+  guard cursor.isVisible else { return then() }
+  NSAnimationContext.runAnimationGroup({ ctx in
+    ctx.duration = 0.22
+    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
+    cursor.animator().setFrameOrigin(origin(p))
+  }, completionHandler: then)
+}
+
+// MARK: the front app and its accessibility list (what screen readers see: buttons, fields, labels)
+
+var targetPid: pid_t = 0
+var elements: [AXUIElement] = []
+
+func value(_ e: AXUIElement, _ name: String) -> CFTypeRef? {
+  var v: CFTypeRef?
+  return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil
+}
+func text(_ e: AXUIElement, _ name: String) -> String? {
+  guard let s = value(e, name) as? String else { return nil }
+  let t = s.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+  return t.isEmpty ? nil : String(t.prefix(60))
+}
+func frame(_ e: AXUIElement) -> CGRect? {
+  guard let p = value(e, kAXPositionAttribute), let s = value(e, kAXSizeAttribute),
+        CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return nil }
+  var pt = CGPoint.zero, sz = CGSize.zero
+  AXValueGetValue(p as! AXValue, .cgPoint, &pt)
+  AXValueGetValue(s as! AXValue, .cgSize, &sz)
+  return CGRect(origin: pt, size: sz)
+}
+
+let ACTIONABLE: Set<String> = [
+  "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXComboBox", "AXTextField",
+  "AXTextArea", "AXLink", "AXMenuItem", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXTab", "AXSwitch",
+]
+
+/// The frontmost ordinary window's app (the island floats above them, so it's never picked), brought forward.
+func target() -> [String: Any] {
+  let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+  let me = ProcessInfo.processInfo.processIdentifier
+  for w in windows where (w[kCGWindowLayer as String] as? Int) == 0 {
+    guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != me else { continue }
+    targetPid = pid
+    let app = NSRunningApplication(processIdentifier: pid)
+    app?.activate()
+    return ["app": app?.localizedName ?? (w[kCGWindowOwnerName as String] as? String ?? "?"), "pid": pid]
+  }
+  return ["app": "none", "pid": 0]
+}
+
+/// Visible controls and labels of the front window, in reading order, at most `limit`.
+func readElements(limit: Int) -> [[String: Any]] {
+  elements = []
+  guard targetPid != 0 else { return [] }
+  let app = AXUIElementCreateApplication(targetPid)
+  AXUIElementSetMessagingTimeout(app, 1)
+  AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)   // Electron and Chrome apps
+  guard let root = value(app, kAXFocusedWindowAttribute) ?? value(app, kAXMainWindowAttribute),
+        CFGetTypeID(root) == AXUIElementGetTypeID() else { return [] }
+  let screen = NSScreen.screens.first?.frame ?? .zero
+  var out: [[String: Any]] = []
+  var labels = 0, visited = 0
+  var stack: [AXUIElement] = [root as! AXUIElement]
+  while let e = stack.popLast(), out.count < limit, visited < 4000 {
+    visited += 1
+    let role = text(e, kAXRoleAttribute) ?? ""
+    if let f = frame(e), f.width >= 4, f.height >= 4, f.intersects(screen) {
+      let name = text(e, kAXTitleAttribute) ?? text(e, kAXDescriptionAttribute) ?? text(e, kAXPlaceholderValueAttribute)
+      let val = text(e, kAXValueAttribute)
+      // A label that only repeats the control just before it (a link's own text) adds nothing.
+      let echo = (out.last?["name"] as? String) == val
+      let keep = ACTIONABLE.contains(role) || (role == "AXStaticText" && val != nil && !echo && labels < 60)
+      if keep {
+        if role == "AXStaticText" { labels += 1 }
+        elements.append(e)
+        var item: [String: Any] = ["id": elements.count, "role": role, "x": f.minX, "y": f.minY, "w": f.width, "h": f.height]
+        if let name { item["name"] = name }
+        if let sub = text(e, kAXSubroleAttribute) { item["subrole"] = sub }   // AXSecureTextField: a password field
+        if let val, val != name { item["value"] = val }
+        out.append(item)
+      }
+    }
+    if let kids = value(e, kAXChildrenAttribute) as? [AXUIElement] { stack.append(contentsOf: kids.reversed()) }
+  }
+  return out
+}
+
+/// What a click at `at` would hit, or (without `at`) what has keyboard focus: for the risk check.
+func inspect(_ at: CGPoint?) -> [String: Any] {
+  let system = AXUIElementCreateSystemWide()
+  var hit: AXUIElement?
+  if let at {
+    var e: AXUIElement?
+    if AXUIElementCopyElementAtPosition(system, Float(at.x), Float(at.y), &e) == .success { hit = e }
+  } else if let f = value(system, kAXFocusedUIElementAttribute), CFGetTypeID(f) == AXUIElementGetTypeID() {
+    hit = (f as! AXUIElement)
+  }
+  guard let e = hit else { return [:] }
+  var out: [String: Any] = [:]
+  // A click often lands on a label inside a button: walk up a little to the control that owns it.
+  var node: AXUIElement? = e
+  for _ in 0..<3 {
+    guard let n = node else { break }
+    let role = text(n, kAXRoleAttribute) ?? ""
+    if out["role"] == nil || ACTIONABLE.contains(role) {
+      out["role"] = role
+      if let sub = text(n, kAXSubroleAttribute) { out["subrole"] = sub }
+      if let name = text(n, kAXTitleAttribute) ?? text(n, kAXDescriptionAttribute) ?? text(n, kAXValueAttribute) { out["name"] = name }
+      if ACTIONABLE.contains(role) { break }
+    }
+    if let parent = value(n, kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID() { node = (parent as! AXUIElement) } else { node = nil }
+  }
+  return out
+}
+
+func element(_ cmd: [String: Any]) throws -> AXUIElement {
+  guard let id = cmd["element"] as? Int, id >= 1, id <= elements.count else { throw Fail("no element #\(cmd["element"] ?? "?") on screen now") }
+  return elements[id - 1]
+}
+
+// MARK: commands
+
+func point(_ cmd: [String: Any], _ key: String = "at") -> CGPoint? {
+  guard let a = cmd[key] as? [Double], a.count == 2 else { return nil }
+  return CGPoint(x: a[0], y: a[1])
+}
+
+func handle(_ cmd: [String: Any], reply: @escaping ([String: Any]) -> Void) throws {
+  let op = cmd["op"] as? String ?? ""
+  let flags = try parse(cmd["mods"] as? String ?? "").0
+  let at = point(cmd) ?? pointer()
+  switch op {
+  case "info":
+    let f = NSScreen.screens.first?.frame ?? .zero
+    reply(["width": f.width, "height": f.height, "accessibility": AXIsProcessTrusted(), "screen": CGPreflightScreenCaptureAccess()])
+  case "permissions":   // shows macOS's own prompts for what's missing
+    let ax = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+    let screen = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
+    reply(["accessibility": ax, "screen": screen])
+  case "show":
+    follow = cmd["follow"] as? Bool ?? follow
+    if cmd["visible"] as? Bool == true {
+      if !cursor.isVisible { cursor.setFrameOrigin(origin(pointer())) }
+      cursor.orderFrontRegardless()
+    } else { cursor.orderOut(nil); bubble.orderOut(nil) }
+    reply([:])
+  case "say":
+    say(cmd["text"] as? String ?? "", ms: cmd["ms"] as? Int ?? 4000)
+    reply([:])
+  case "target":
+    reply(target())
+  case "inspect":
+    reply(inspect(point(cmd)))
+  case "elements":
+    reply(["elements": readElements(limit: cmd["limit"] as? Int ?? 150)])
+  case "point":   // only the drop moves: shows where an element action lands, the real pointer stays put
+    glide(at) { reply([:]) }
+  case "press":
+    let e = try element(cmd)
+    guard AXUIElementPerformAction(e, kAXPressAction as CFString) == .success else { throw Fail("that element can't be pressed") }
+    reply([:])
+  case "focus":
+    let e = try element(cmd)
+    guard AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { throw Fail("that element can't take focus") }
+    reply([:])
+  case "cursor":
+    let p = pointer()
+    reply(["x": p.x, "y": p.y])
+  case "move":
+    glide(at) { mouse(.mouseMoved, at); reply([:]) }
+  case "click":
+    let button: CGMouseButton = cmd["button"] as? String == "right" ? .right : cmd["button"] as? String == "middle" ? .center : .left
+    glide(at) { click(at, button, count: cmd["count"] as? Int ?? 1, flags: flags); reply([:]) }
+  case "down", "up":
+    glide(at) {
+      mouse(.mouseMoved, at)
+      mouse(op == "down" ? .leftMouseDown : .leftMouseUp, at, flags: flags)
+      reply([:])
+    }
+  case "drag":
+    guard let from = point(cmd, "from") else { throw Fail("drag needs from") }
+    glide(from) {
+      mouse(.mouseMoved, from)
+      mouse(.leftMouseDown, from, flags: flags)
+      for i in 1...12 {   // a few steps, so apps see a drag and not a jump
+        let t = CGFloat(i) / 12
+        mouse(.leftMouseDragged, CGPoint(x: from.x + (at.x - from.x) * t, y: from.y + (at.y - from.y) * t), flags: flags)
+        cursor.setFrameOrigin(origin(CGPoint(x: from.x + (at.x - from.x) * t, y: from.y + (at.y - from.y) * t)))
+        usleep(16_000)
+      }
+      mouse(.leftMouseUp, at, flags: flags)
+      reply([:])
+    }
+  case "scroll":
+    glide(at) { scroll(at, cmd["direction"] as? String ?? "down", cmd["amount"] as? Int ?? 3, flags: flags); reply([:]) }
+  case "type":
+    type(cmd["text"] as? String ?? "")
+    reply([:])
+  case "paste":   // dictation: put text where the caret is via the clipboard, then give your clipboard back
+    let board = NSPasteboard.general
+    let saved = (board.pasteboardItems ?? []).map { item in
+      Dictionary(uniqueKeysWithValues: item.types.compactMap { t in item.data(forType: t).map { (t, $0) } })
+    }
+    board.clearContents()
+    board.setString(cmd["text"] as? String ?? "", forType: .string)
+    for down in [true, false] {
+      let e = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: down)   // ⌘V
+      e?.flags = .maskCommand
+      post(e)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {   // after the app has read it
+      board.clearContents()
+      board.writeObjects(saved.map { d in
+        let item = NSPasteboardItem()
+        for (t, data) in d { item.setData(data, forType: t) }
+        return item
+      })
+      reply([:])
+    }
+  case "key":
+    try press(cmd["text"] as? String ?? "", repeats: cmd["repeat"] as? Int ?? 1)
+    reply([:])
+  case "hold":   // holds modifiers (and a key) down for `seconds`, without blocking other commands
+    let (mods, key) = try parse(cmd["text"] as? String ?? "")
+    held = mods
+    if let key { let e = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: true); e?.flags = mods; post(e) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + min(cmd["seconds"] as? Double ?? 1, 300)) {
+      if let key { let e = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: false); post(e) }
+      held = []
+      reply([:])
+    }
+  default:
+    throw Fail("unknown op \(op)")
+  }
+}
+
+// MARK: main
+
+if CommandLine.arguments.contains("--selftest") {   // run by the test suite: key parsing only
+  // precondition, not assert: -O strips asserts
+  let (f, k) = try parse("ctrl+shift+Tab")
+  precondition(f.contains(.maskControl) && f.contains(.maskShift) && k == 48)
+  let cmdC = try parse("super+c"), pageDown = try parse("Page_Down")
+  precondition(cmdC.0.contains(.maskCommand) && cmdC.1 == 8 && pageDown.1 == 121)
+  precondition((try? parse("hyper+q")) == nil)
+  print("ok")
+  exit(0)
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.prohibited)
+
+// Esc twice within 0.6 s, anywhere: stop. Needs Accessibility, like everything else here.
+var lastEsc = Date.distantPast
+NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { e in
+  guard e.keyCode == 53, e.cgEvent?.getIntegerValueField(.eventSourceUserData) != MARK else { return }
+  if Date().timeIntervalSince(lastEsc) < 0.6 { send(["event": "stop"]); lastEsc = .distantPast } else { lastEsc = Date() }
+}
+
+// Hold Fn (the 🌐 key) to dictate. Fn used with another key (Fn+arrow, Fn+F5...) is a shortcut, not dictation.
+var fnDown = false
+NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { e in
+  if e.type == .keyDown {
+    if fnDown { fnDown = false; send(["event": "fn", "cancel": true]) }
+    return
+  }
+  guard e.keyCode == 63 else { return }
+  let down = e.modifierFlags.contains(.function)
+  if down == fnDown { return }
+  fnDown = down
+  send(["event": "fn", "down": down])
+}
+
+Thread.detachNewThread {
+  while let line = readLine() {
+    guard let data = line.data(using: .utf8),
+          let cmd = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
+    let id = cmd["id"] ?? NSNull()
+    DispatchQueue.main.async {
+      do { try handle(cmd) { send($0.merging(["id": id, "ok": true]) { a, _ in a }) } }
+      catch { send(["id": id, "error": (error as? Fail)?.message ?? "\(error)"]) }
+    }
+  }
+  exit(0)   // the server went away
+}
+app.run()

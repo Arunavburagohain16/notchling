@@ -1,0 +1,109 @@
+// Voice, on this Mac. Listening: whisper.cpp (`brew install whisper-cpp`) and a ggml model file; audio never
+// leaves the machine, only the transcript goes on to the chat like typed text. Speaking: see the clone below.
+import { execFile, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { HOME } from './brain.ts';
+
+const MODELS = path.join(HOME, 'models');
+
+/** BOB_WHISPER_MODEL, else the first ggml-*.bin in ~/.bob/models. */
+export function modelPath(): string | undefined {
+  if (process.env.BOB_WHISPER_MODEL) return process.env.BOB_WHISPER_MODEL;
+  try { return fs.readdirSync(MODELS).filter((f) => /^ggml-.*\.bin$/.test(f)).sort().map((f) => path.join(MODELS, f))[0]; }
+  catch { return undefined; }
+}
+
+/** Whisper's stdout -> one line of what you said; noise markers like [BLANK_AUDIO] or (wind) become ''. */
+export function cleanTranscript(out: string): string {
+  return out.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+export class VoiceError extends Error {}
+
+// Whisper spells names it was told about: your apps and words go here ("vocabulary" in config.json adds yours).
+// "language" in config.json (e.g. "en") stops it guessing the language on every short clip.
+const settings: { language?: string; vocabulary?: string[] } = JSON.parse(fs.readFileSync(new URL('../config.json', import.meta.url), 'utf8'));
+const VOCAB = ['Bob', 'Claude', 'Claude Code', 'Anthropic', 'Fn key', 'Whisper', 'Wispr Flow', 'GitHub', 'Slack',
+  'Photoshop', 'Premiere', 'DaVinci Resolve', 'Figma', 'npm', 'API', ...(settings.vocabulary ?? [])];
+export const hint = () => `Vocabulary: ${VOCAB.join(', ')}.`;
+
+export async function transcribe(wav: Buffer): Promise<string> {
+  const model = modelPath();
+  if (!model) throw new VoiceError(`No speech model: put a ggml-*.bin in ${MODELS}`);
+  const file = path.join(os.tmpdir(), `bob-${crypto.randomUUID()}.wav`);
+  fs.writeFileSync(file, wav);
+  // English-only models (*.en.bin) can't auto-detect; the multilingual ones can.
+  const lang = /\.en[.-]/.test(path.basename(model)) ? 'en' : settings.language ?? 'auto';
+  try {
+    const out = await new Promise<string>((resolve, reject) =>
+      // ponytail: silence can still come back as "you"; the page only sends audio once it heard speech.
+      // whisper's --vad (needs a second model) is the fix if it shows up in practice.
+      execFile('whisper-cli', ['-m', model, '-f', file, '-nt', '-np', '-sns', '-l', lang, '--prompt', hint()], { timeout: 30_000 },
+        (err, stdout) => (err ? reject(err) : resolve(stdout))));
+    const text = cleanTranscript(out);
+    return /^\W*vocabulary\b/i.test(text) ? '' : text;   // on silence it can read the hint back
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new VoiceError('whisper-cli not found: brew install whisper-cpp');
+    throw e;
+  } finally {
+    fs.rm(file, () => {});
+  }
+}
+
+// Speaking in your own cloned voice, locally (server/tts.py: Chatterbox Turbo on the GPU). Opt-in with
+// "voiceClone": "<path to a 10–30 s recording of you>" in config.json, and the Python env in ~/.bob/tts.
+// Loading takes ~40 s at startup; until it's ready, or if it dies, /speak says no and the page uses the system voice.
+const config: { speak?: boolean; voiceClone?: string } = JSON.parse(fs.readFileSync(new URL('../config.json', import.meta.url), 'utf8'));
+const PYTHON = path.join(HOME, 'tts', 'bin', 'python');
+let worker: ReturnType<typeof spawn> | undefined, ready = false, nextId = 0;
+const jobs = new Map<number, { resolve: (wav: Buffer) => void; reject: (e: Error) => void }>();
+
+export function startCloneVoice() {
+  if (config.speak === false) return;   // text-only replies: don't load the voice model (~2 GB, CPU/GPU)
+  const sample = config.voiceClone?.replace(/^~(?=\/)/, os.homedir());
+  if (!sample) return;
+  if (!fs.existsSync(PYTHON) || !fs.existsSync(sample)) {
+    console.warn(`[bob] voice clone off: needs ${PYTHON} and ${sample}`);
+    return;
+  }
+  const started = Date.now();
+  const tail: string[] = [];   // last lines of the model's chatter, for when it dies
+  worker = spawn(PYTHON, [fileURLToPath(new URL('./tts.py', import.meta.url)), sample], {
+    env: { ...process.env, HF_HUB_OFFLINE: '1' }, stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  worker.stderr!.on('data', (c: Buffer) => { tail.push(...c.toString().split('\n').filter(Boolean)); tail.splice(0, tail.length - 10); });
+  readline.createInterface({ input: worker.stdout! }).on('line', (line) => {
+    let msg: { ready?: boolean; id?: number; path?: string; error?: string };
+    try { msg = JSON.parse(line); } catch { return; }
+    if (msg.ready) { ready = true; console.log(`[bob] your voice is ready (${Math.round((Date.now() - started) / 1000)} s)`); return; }
+    const job = jobs.get(msg.id!);
+    jobs.delete(msg.id!);
+    if (!job) return;
+    if (!msg.path) return job.reject(new Error(msg.error ?? 'no audio'));
+    fs.readFile(msg.path, (err, wav) => { fs.rm(msg.path!, () => {}); err ? job.reject(err) : job.resolve(wav); });
+  });
+  worker.on('exit', (code) => {
+    if (code) console.error(`[bob] voice clone stopped (exit ${code}):\n${tail.join('\n')}`);
+    ready = false;
+    worker = undefined;
+    for (const job of jobs.values()) job.reject(new Error('voice clone stopped'));
+    jobs.clear();
+  });
+}
+
+export const cloneReady = () => ready;
+
+/** One sentence in your voice, as WAV bytes. Sentences are made one at a time, in the order asked. */
+export function speakClone(text: string): Promise<Buffer> {
+  if (!ready || !worker) return Promise.reject(new VoiceError('voice clone not ready'));
+  const id = ++nextId;
+  return new Promise((resolve, reject) => {
+    jobs.set(id, { resolve, reject });
+    worker!.stdin!.write(JSON.stringify({ id, text }) + '\n');
+  });
+}

@@ -1,0 +1,228 @@
+import type { BuddyEvent, Card } from '../server/events';
+
+const clock = () => Date.now() / 1000;   // wall time, seconds: the animation clock can be paused, and saved cards outlive a restart
+const SAVED = 'bob.sessions';
+const REMIND_EVERY = 30;   // s between reminder chimes while a session waits on you
+const MAX_REMINDERS = 3;
+const DONE_FOR = 10 * 60;  // s a finished session keeps its tile once you've opened it
+const UNSEEN_FOR = 24 * 3600;   // ...and until you do, up to a day
+const QUIET_FOR = 30 * 60; // s without events before a session's tile goes
+
+interface Session {
+  project?: string; title?: string; activity: string; since: number; last: number; state?: string;
+  badge?: NonNullable<BuddyEvent['badge']>;                     // a PR it opened, its tests or build failing
+  confirm?: boolean;                                            // his hands asking Allow / Cancel
+  unseen?: boolean;                                             // finished or has news, and you haven't opened it yet
+}
+
+// Tile icons (16×16, stroked): what kind of thing the tile is. Plain sessions keep their colour square.
+const ICON = {
+  ask: 'M3 3.5h10v7.5H8l-3 2.5V11H3z',
+  shield: 'M8 1.5l5 2v4c0 3.5-2.4 5.5-5 7-2.6-1.5-5-3.5-5-7v-4z',
+  pr: 'M4.5 3v10M11.5 7v6M11.5 7a3 3 0 0 0-3-3h-4',
+  fail: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM5.7 5.7l4.6 4.6M10.3 5.7l-4.6 4.6',
+  build: 'M2.5 13.5l5.5-5.5M6.5 2.5l7 7-2 2-7-7z',
+  task: 'M3 2l10 5-4.2 1.4L7.4 13z',
+  meeting: 'M2.5 4h11v9.5h-11zM2.5 7h11M5.5 2v3M10.5 2v3',
+  focus: 'M12.5 10A5.5 5.5 0 0 1 6 3.5a5.5 5.5 0 1 0 6.5 6.5z',
+};
+const SVG = 'http://www.w3.org/2000/svg';
+function icon(d: string) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+}
+
+/**
+ * What makes him useful rather than decorative: click him to jump to the terminal that needs you
+ * (or the latest one), hover for what each session is doing, and a few reminder chimes while a
+ * session is waiting for your OK.
+ */
+export class Presence {
+  private readonly sessions = new Map<string, Session>();
+  private readonly cards = new Map<string, Card>();   // meetings and the focus timer
+  private waiting?: string;          // session waiting for you
+  private latest?: string;
+  private remindAt = 0;
+  private reminders = 0;
+  private hovering = false;
+  private renderedAt = 0;
+  private shown = false;
+  private leaveTimer = 0;
+
+  constructor(
+    private readonly target: HTMLElement,      // click: open the terminal that needs you
+    hover: HTMLElement,                         // hover: list what each session is doing
+    private readonly card: HTMLElement,
+    private readonly color: (session?: string) => string,
+    private readonly remind: () => void,
+    private readonly active: () => boolean,   // false in the debug labs, where the canvas orbits
+  ) {
+    let down: { x: number; y: number } | undefined;
+    // Screen px, not client px: when you drag the window by his body, client coordinates don't change.
+    target.addEventListener('pointerdown', (e) => { down = { x: e.screenX, y: e.screenY }; });
+    target.addEventListener('pointerup', (e) => {
+      if (down && Math.hypot(e.screenX - down.x, e.screenY - down.y) < 5 && this.active()) this.open();
+      down = undefined;
+    });
+    // Hovering the island or the tiles under it keeps them up; a short grace lets the pointer cross the gap.
+    try { for (const [id, s] of JSON.parse(localStorage.getItem(SAVED) ?? '[]')) this.sessions.set(id, s); } catch { /* none saved */ }
+    for (const el of [hover, card]) {
+      el.addEventListener('pointerenter', () => { clearTimeout(this.leaveTimer); this.hovering = true; this.render(); });
+      el.addEventListener('pointerleave', () => {
+        this.leaveTimer = window.setTimeout(() => { this.hovering = false; this.render(); }, 180);
+      });
+    }
+  }
+
+  note(ev: BuddyEvent) {
+    const now = clock(), id = ev.session ?? '';
+    if (ev.badge !== undefined) {   // a PR opened or a test run, from the PostToolUse hooks (server/events.ts)
+      const s = this.sessions.get(id) ?? { activity: '', since: now, last: now };
+      s.project = ev.project ?? s.project;
+      if (ev.badge) { s.badge = ev.badge; s.unseen = true; }
+      else if (s.badge && s.badge.kind !== 'pr') s.badge = undefined;   // tests or build pass again
+      s.last = now;
+      this.sessions.set(id, s);
+    }
+    if (ev.state) {
+      const s = this.sessions.get(id) ?? { activity: '', since: now, last: now };
+      s.project = ev.project ?? s.project;
+      s.title ??= ev.title;   // the session's first prompt you sent while he watched, like the app's session title
+      if (ev.bubble) s.activity = ev.bubble;
+      s.last = now;
+      s.state = ev.state;
+      s.confirm = !!ev.confirm;
+      // Finished: waits for you to look. Any new prompt means you're back in it.
+      s.unseen = ev.state === 'done' || ev.state === 'failed_turn' ? true : ev.state === 'listening' ? false : s.unseen;
+      this.sessions.delete(id); this.sessions.set(id, s);     // most recent last
+      if (this.sessions.size > 16) this.sessions.delete(this.sessions.keys().next().value!);
+      this.latest = id;
+    }
+    this.save();
+    if (ev.state === 'needs_attention') { this.waiting = id; this.remindAt = now + REMIND_EVERY; this.reminders = 0; }
+    else if (ev.state && id === this.waiting) this.waiting = undefined;   // that session moved on: you answered
+    this.render();
+  }
+
+  /** Cards survive a restart: what finished while he was closed still waits for you. Not "needs you": that question is gone. */
+  private save() {
+    const keep = [...this.sessions].map(([id, s]) => [id, s.state === 'needs_attention' ? { ...s, state: 'done' } : s]);
+    localStorage.setItem(SAVED, JSON.stringify(keep));
+  }
+
+  /** A meeting or the focus timer (server/ambient.ts): a tile of its own, not a session. */
+  setCard(ev: BuddyEvent) {
+    if (ev.card) this.cards.set(ev.card.id, ev.card);
+    if (ev.uncard) this.cards.delete(ev.uncard);
+    this.render();
+  }
+
+  /** True while some session is waiting for you (the bubble stays up until then). */
+  get isWaiting() { return this.waiting !== undefined; }
+
+  update() {
+    const now = clock();
+    if (this.hovering && now > this.renderedAt + 1) this.render();   // keep minutes and states fresh
+    if (this.waiting === undefined || now < this.remindAt || this.reminders >= MAX_REMINDERS) return;
+    this.reminders++;
+    this.remindAt = now + REMIND_EVERY;
+    this.remind();
+  }
+
+  /** thread: open the session's conversation in the Claude app instead of the app it runs in. */
+  open(session = this.waiting ?? this.latest, thread = false, url?: string) {
+    if (session === 'hands') return;   // his own question is already open in the island
+    fetch('/focus', { method: 'POST', body: JSON.stringify({ session, thread, url }) }).catch(() => {});
+  }
+
+  /** Hover: one black square per live session, under the island; the one waiting for you first. Click: its thread in Claude. */
+  private render() {
+    this.target.style.cursor = this.active() ? 'pointer' : '';
+    const now = (this.renderedAt = clock());
+    // Only real sessions (a project folder) and his hands: Dance, the demo and the timer carry no project.
+    const live = [...this.sessions.entries()].reverse().filter(([id, s]) => (id === 'hands' || s.project) &&
+      now - s.last < (s.unseen ? UNSEEN_FOR : s.state === 'done' || s.state === 'failed_turn' ? DONE_FOR : QUIET_FOR));
+    const ms = now * 1000, MIN = 60_000;
+    // A meeting counts from 5 min before until 10 min after it starts; then it's gone.
+    const cards = [...this.cards.values()].filter((c) => c.kind !== 'meeting' || ms < (c.at ?? 0) + 10 * MIN);
+    // Needs you → a meeting about to start → failed → PR ready → working → coming up → done; newest first within each.
+    const rank = ([id, s]: [string, Session]) => id === this.waiting ? 0 : s.badge && s.badge.kind !== 'pr' ? 1 : s.badge?.kind === 'pr' ? 2
+      : s.state === 'done' || s.state === 'idle' || s.state === 'failed_turn' ? 5 : 3;
+    const cardRank = (c: Card) => c.kind === 'meeting' ? ((c.at ?? 0) - ms < 2 * MIN ? 0.5 : 4) : 6;
+    type Tile = { rank: number; make: (i: number) => HTMLButtonElement };
+    const tiles: Tile[] = [
+      ...live.map((e) => ({ rank: rank(e), make: (i: number) => this.sessionTile(e[0], e[1], now, i) })),
+      ...cards.map((c) => ({ rank: cardRank(c), make: (i: number) => this.cardTile(c, ms, i) })),
+    ];
+    tiles.sort((a, b) => a.rank - b.rank);
+    const show = this.hovering && this.active() && tiles.length > 0;
+    if (!show) { this.card.hidden = true; this.shown = false; return; }
+    this.fresh = !this.shown;   // animate in once per hover, not on every refresh
+    this.card.hidden = false;
+    this.shown = true;
+    this.card.replaceChildren(...tiles.slice(0, 8).map((t, i) => t.make(i)));
+  }
+
+  private fresh = false;
+  /** One shape for every tile: icon (or colour square), an optional small line above, the title, one status line. */
+  private tile(kind: string, i: number, mark: string | undefined, title: string, status: string, above = '', tip = '') {
+    const tile = document.createElement('button');
+    tile.className = `tile ${kind}`;
+    tile.style.setProperty('--i', String(i));
+    if (!this.fresh) tile.style.animation = 'none';
+    tile.title = tip;
+    let dot: Element;
+    if (mark?.startsWith('M')) dot = icon(mark);
+    else { dot = document.createElement('i'); (dot as HTMLElement).style.background = mark ?? '#888'; }
+    const text = document.createElement('span');
+    if (above) { const em = document.createElement('em'); em.textContent = above; text.append(em); }
+    const name = document.createElement('b'), state = document.createElement('small');
+    name.textContent = title;
+    state.textContent = status;
+    text.append(name, state);
+    tile.append(dot, text);
+    return tile;
+  }
+
+  private sessionTile(id: string, s: Session, now: number, i: number) {
+    const mins = Math.max(0, Math.round((now - s.since) / 60));
+    const waiting = id === this.waiting, done = s.state === 'done' || s.state === 'idle';
+    const hands = id === 'hands';
+    // His hands, finished: the "last task" tile, named by the app it ended in; click brings that app forward.
+    const task = hands && !waiting && (done || s.state === 'failed_turn') && !!s.project;
+    const kind = waiting ? (s.confirm ? 'approval' : 'waiting') : task ? 'task' : s.badge?.kind ?? (done ? 'done' : 'working');
+    const mark = { approval: ICON.shield, waiting: ICON.ask, pr: ICON.pr, fail: ICON.fail, build: ICON.build, task: ICON.task }[kind as string]
+      ?? this.color(id);
+    const seen = (t: string) => (s.unseen ? `${t} · not seen` : t);
+    const status = kind === 'approval' ? 'Allow / Cancel' : waiting ? 'Needs you' : task ? s.activity : s.badge ? s.badge.text
+      : done ? seen('Done') : s.state === 'failed_turn' ? seen('Stopped') : `Working${mins ? ` · ${mins}m` : ''}`;
+    const title = hands ? (task ? s.project! : 'On your Mac') : s.title ?? s.project!;
+    const tile = this.tile(kind, i, mark, title, status, !hands && s.title ? s.project : '',
+      [s.title, s.project, s.activity].filter(Boolean).join(' · '));
+    tile.onclick = () => {
+      s.unseen = false; this.save();
+      if (task) fetch('/focus', { method: 'POST', body: JSON.stringify({ app: s.project }) }).catch(() => {});
+      else this.open(id, true, kind === 'pr' ? s.badge?.url : undefined);
+      this.render();
+    };
+    return tile;
+  }
+
+  private cardTile(c: Card, ms: number, i: number) {
+    const left = Math.round(((c.at ?? ms) - ms) / 60_000), held = c.held ?? [];
+    const status = c.kind === 'meeting' ? (left > 0 ? `In ${left} min` : 'Now')
+      : c.at ? held.length ? `${Math.max(0, left)}m · ${held.length} held` : `${Math.max(0, left)}m left` : `${held.length} while focusing`;
+    const tip = c.kind === 'meeting' ? (c.url ? 'Click to join' : 'No call link') : held.join('\n');
+    const tile = this.tile(c.kind, i, ICON[c.kind], c.title, status, '', tip);
+    tile.onclick = () => {
+      if (c.kind === 'meeting' && c.url) fetch('/focus', { method: 'POST', body: JSON.stringify({ url: c.url }) }).catch(() => {});
+      if (c.kind === 'focus' && !c.at) this.cards.delete(c.id);   // "Held back" read: gone
+      this.render();
+    };
+    return tile;
+  }
+}

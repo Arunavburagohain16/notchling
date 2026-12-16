@@ -1,0 +1,8 @@
+{
+  "model": "assets/mascot.glb",
+  "speak": false,
+  "language": "en",
+  "voice": "Rishi",
+  "frame": { "up": 0.32, "distance": 3.4 },
+  "anims": "mascot"
+}

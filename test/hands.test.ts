@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { answer, ask, doing, HandsError, instant, plan, table } from '../server/hands';
+import type { BuddyEvent } from '../server/events';
+
+const BIN = path.join(import.meta.dirname, '../native/.build/bob-hands');
+
+describe('hands', () => {
+  it('scales screenshot pixels to screen points', () => {
+    expect(plan('double_click', { coordinate: [100, 50], text: 'shift' }, 1.5))
+      .toEqual({ helper: 'click', args: { at: [150, 75], button: 'left', count: 2, mods: 'shift' } });
+    expect(plan('left_click', {}, 2)).toMatchObject({ args: { at: undefined } });   // click where the pointer is
+    expect(plan('left_click_drag', { start_coordinate: [0, 10], coordinate: [20, 30] }, 2))
+      .toMatchObject({ args: { from: [0, 20], at: [40, 60] } });
+    expect(plan('zoom', { region: [10, 20, 110, 70] }, 2)).toEqual({ local: 'zoom', region: [20, 40, 200, 100] });
+    expect(plan('wait', { duration: 120 }, 1)).toEqual({ local: 'wait', ms: 30_000 });
+    expect(plan('key', { text: 'super+c' }, 1)).toEqual({ helper: 'key', args: { text: 'super+c', repeat: 1 } });
+    expect(() => plan('fly', {}, 1)).toThrow(HandsError);
+  });
+
+  it('writes the element list in screenshot pixels', () => {
+    const els = [
+      { id: 1, role: 'AXButton', name: 'Send', x: 100, y: 40, w: 60, h: 20 },
+      { id: 2, role: 'AXTextField', name: 'To', value: 'ana@x.com', x: 0, y: 0, w: 200, h: 10 },
+    ];
+    expect(table(els, 2)).toBe('#1 button "Send" @65,25\n#2 textfield "To" = "ana@x.com" @50,3');
+    expect(table([], 2)).toMatch(/use the screenshot/);
+  });
+
+  it('says each action in plain words for the island', () => {
+    const els = [{ id: 1, role: 'AXButton', name: 'Search', x: 0, y: 0, w: 1, h: 1 }, { id: 2, role: 'AXTextField', x: 0, y: 0, w: 1, h: 1 }];
+    expect(doing('press_element', { element: 1 }, els)).toBe('Pressing “Search”');
+    expect(doing('type_into', { element: 2, text: 'Jev' }, els)).toBe('Typing “Jev” into textfield');
+    expect(doing('key', { text: 'cmd+t' })).toBe('Pressing cmd+t');
+    expect(doing('left_click', { coordinate: [1, 2] })).toBe('Clicking');
+    expect(doing('type', { text: 'x'.repeat(40) })).toMatch(/^Typing “x{29}…”$/);
+  });
+
+  it('runs simple requests without a model', () => {
+    expect(instant('Open Safari.')).toEqual({ name: 'open', input: { target: 'Safari' } });
+    expect(instant('open the Calculator app')).toEqual({ name: 'open', input: { target: 'Calculator' } });
+    expect(instant('scroll down a bit')).toEqual({ name: 'scroll', input: { scroll_direction: 'down', scroll_amount: 2 } });
+    expect(instant('next tab')).toEqual({ name: 'key', input: { text: 'ctrl+Tab' } });
+    expect(instant('press command+t')).toEqual({ name: 'key', input: { text: 'cmd+t' } });
+    // Anything with more to it goes to the model.
+    expect(instant('open Calendar and move standup to 3')).toBeUndefined();
+    expect(instant('open my email to Ana')).toBeUndefined();
+    expect(instant('send it')).toBeUndefined();
+  });
+
+  it('asks on the island and takes the answer', async () => {
+    const seen: BuddyEvent[] = [];
+    const yes = ask('Send the email to Ana?', (e) => seen.push(e), new AbortController().signal);
+    expect(seen[0]).toMatchObject({ state: 'needs_attention', bubble: 'Send the email to Ana?' });
+    answer(seen[0].confirm!, true);
+    expect(await yes).toBe(true);
+    expect(() => answer(seen[0].confirm!, true)).toThrow(/expired/);   // answered once only
+  });
+
+  it('counts a stop as no', async () => {
+    const ac = new AbortController();
+    const reply = ask('Delete it?', () => {}, ac.signal);
+    ac.abort();
+    expect(await reply).toBe(false);
+  });
+
+  it.skipIf(!fs.existsSync(BIN))('native helper parses key combos', () => {
+    expect(execFileSync(BIN, ['--selftest']).toString().trim()).toBe('ok');
+  });
+});

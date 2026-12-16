@@ -1,0 +1,136 @@
+# Bob the Notchling
+
+Bob is a small furry creature who lives in your Mac's notch. He keeps an eye on your Claude Code sessions, does things on your Mac when you ask, and types what you say wherever your cursor is.
+
+- **Your Claude Code sessions, at a glance.** He reacts as each session reads, edits, runs and finishes. Only a question breaks through; hover the island for one card per session, named by what you asked it, with the ones that finished while you weren't looking kept until you open them. PR ready, tests or a deploy failing, a meeting about to start and your focus timer get cards too.
+- **Hands.** Ask him to do something on your Mac and he does it while you watch, with his own cursor, asking **Allow / Cancel** before anything consequential.
+- **Talk and dictate.** ⇧⌘Space to talk to him hands-free. Hold **Fn** anywhere to dictate: what you say is cleaned up for the app in front (an email, a chat message, a prompt) and typed where your caret is.
+- **Bring your own key.** Speech is transcribed on your Mac; chat, hands and dictation clean-up use your Anthropic API key with Claude Haiku, which costs a typical user a few dollars a month or less.
+
+macOS only (Apple Silicon recommended).
+
+## Quick start
+
+```bash
+npm install
+npm run dev              # server on 127.0.0.1:4848 + the island
+npx bob install          # hook it into Claude Code (~/.claude/settings.json)
+```
+
+Put your key in `~/.bob/.env` as `ANTHROPIC_API_KEY=...`. `npx bob install --project` writes to `./.claude/settings.json` instead. `npx bob uninstall` removes only Bob's entries. Both back the file up to `settings.json.bak-<timestamp>` first.
+
+## How it works
+
+```
+Claude Code --(async command hook: curl POST, 1 s timeout)--> 127.0.0.1:4848/event
+server      --(Server-Sent Events /stream)-------------------> three.js page
+page        shown in a transparent, always-on-top Electron window (or any browser tab)
+```
+
+- **Never in Claude Code's way.** The hooks are async command hooks: they run in the background, and when Bob isn't running, `curl` fails silently and exits 0. (HTTP hooks would show a "hook error" notice in the session whenever the server is down.) The server answers every event with `200 {}` and never makes a decision.
+- **Private.** The server binds to `127.0.0.1` only and never writes events to disk. Its one outbound call is chat (below), to the Anthropic API only, and only once you've set a key; when you ask him to look at or use your screen, that chat includes a screenshot (see Hands). Voice, in and out, stays on the Mac. Bubbles show basenames and the first 28 characters of commands, with anything like `token=…`, `--password …` or `Bearer …` masked.
+- **Calm.** Every state shows for at least 1.2 s, repeats collapse (five Reads = one "reading"), and when events pile up the highest-priority one wins: needs_attention > error > done > working > idle. He drops back to idle after 20 s of quiet, renders at 30 fps while idle, and stops rendering when the window is hidden. `prefers-reduced-motion` gives smaller, slower moves.
+
+## States
+
+| Claude Code event | He… | Bubble |
+|---|---|---|
+| `UserPromptSubmit` | perks up with a little hop | on it |
+| `PreToolUse` Read / Grep / Glob / WebFetch / WebSearch | leans in, reading | reading Header.tsx / searching |
+| `PreToolUse` Edit / Write / MultiEdit / NotebookEdit | taps away | editing Header.tsx |
+| `PreToolUse` Bash | a busy waddle | running npm test |
+| `PreToolUse` Task / Agent, other tools, `SubagentStart` | paw to his chin | calling in help / tool name |
+| `PostToolUseFailure` | a startled wobble | that didn't work |
+| `PermissionRequest`, `Notification` | hops and waves until you answer | need you! |
+| `Stop` | two happy hops, arms up | done ✓ |
+| `StopFailure` | deflates | hit an error |
+| `SubagentStart` / `SubagentStop` | adds / removes a mini clone (max 3 visible) | |
+| 5 min with no events | plops down and dozes | zzz |
+| tray **Dance!**, `npm run fire -- dance` | a bouncy dance | dance break! |
+
+## Away from Claude Code
+
+The server also watches a few things on your Mac (`server/ambient.ts`, all local, polled every 15–60 s). Some change his resting mood, which replaces idle; others are short reminders.
+
+| When | He… | Bubble |
+|---|---|---|
+| no keyboard/mouse for 3 min | sits down | |
+| battery ≤ 10% and discharging | wrings his hands | battery 9% |
+| CPU load above 90% of your cores | fans his face | |
+| tray **Focus timer** on: 25 min, then 5 off | works alongside you, then stretches | focus · 25 min / break · 5 min |
+| Spotify or Apple Music playing | nods along | ♪ track — artist |
+| a timed calendar event starts within 5 min | checks and taps his watch | Standup in 5 |
+| every 45 active minutes | sips some water | water break |
+| midnight to 5am, every 20 min | yawns behind his hand | it's 1am… bed? |
+
+Moods rank: away > battery > hot > focus > music. The first calendar check asks macOS for Calendar access, and the first music check asks for Automation access to the player. Both prompts name the app that launched the server, usually your terminal. Say no and that feature just stays quiet.
+
+## Talk to him
+
+Press **⇧⌘Space** and just talk (below), or tray → **Type to me**, type, Enter. He thinks with a hand to his chin and answers in a box above his head; Esc closes it. He knows the time, his current mood and what your Claude Code sessions did in the last 30 minutes.
+
+- Needs `ANTHROPIC_API_KEY`, either in the server's environment or in `~/.bob/.env` (loaded at start; the environment wins). Without it he says so instead of answering. Replies use Claude Haiku 5.5, the cheapest Claude model (`server/brain.ts`).
+- Personality and who you are: `~/.bob/soul.md` and `~/.bob/me.md`, re-read on every message (`BOB_HOME` moves the folder).
+- The conversation (last 20 turns) is kept in memory only and forgotten when the server restarts.
+
+**By voice, hands-free.** Press **⇧⌘Space** (or the tray's *Listen hands-free*) once and just talk: an orange dot on the island shows he's listening and pulses with your voice. Each time you finish a sentence (about a second of quiet, measured against your room's own background noise) it goes to him, he answers, and he listens again; silence doesn't end it. Press **⇧⌘Space** again, or click the orange dot, to stop. The chat's mic button still asks one question at a time.
+
+**Dictation: hold Fn.** Hold **Fn** (🌐) anywhere, talk, let go: what you said is typed where your caret is. It's transcribed on your Mac, then a small Claude model removes the ums and false starts and formats it for the app in front: an email in Mail, a chat message in Slack or Messages, a clear prompt in Claude or a terminal. Your clipboard is put back afterwards. Fn with another key (Fn+arrow) is left alone, and a quick tap does nothing. Set *System Settings › Keyboard › Press 🌐 key to* **Do Nothing** so macOS doesn't open its own picker. `"dictation": "raw"` in `config.json` pastes exactly what was heard, without the model.
+
+- ⇧⌘Space while he's listening: send now, don't wait for the pause. While he's talking: interrupt him and talk.
+- Start typing while he listens and it switches to text. Esc stops everything.
+
+- Listening is local: `whisper-cli` (`brew install whisper-cpp`) with the first `ggml-*.bin` model in `~/.bob/models` (or `BOB_WHISPER_MODEL`). Get one from [huggingface.co/ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp/tree/main), e.g. `ggml-base.en.bin`. Audio is transcribed on your Mac and deleted; only the text goes to the chat.
+- **Text only:** `"speak": false` in `config.json` (the default now) shows his replies as text and doesn't load a voice at all; you still talk to him by voice. Set it to `true` to hear him again.
+- **In a cloned voice, locally:** with `"voiceClone"` in `config.json` pointing at a 10–30 s recording of a voice, the server runs [Chatterbox Turbo](https://github.com/resemble-ai/chatterbox) on the Mac's GPU (`server/tts.py`) and clones that voice. Free, offline, no account. It loads for ~25–40 s when the server starts, then makes speech about as fast as it plays (he starts ~3–5 s into a reply) and uses ~2 GB of RAM. Setup, once:
+  ```bash
+  uv venv ~/.bob/tts --python 3.12
+  uv pip install --python ~/.bob/tts/bin/python chatterbox-tts "setuptools<81"
+  ~/.bob/tts/bin/hf download ResembleAI/chatterbox-turbo   # ~4 GB of weights, once
+  ```
+  After that it runs fully offline (`HF_HUB_OFFLINE=1`): no network calls, even to check for updates.
+- Until the clone is ready, or if it fails, he uses the free macOS system voice named by `"voice"` (`Rishi`, Indian English, by default). Any English name from `say -v '?'` works; a **Premium** or **Enhanced** download of it (System Settings › Accessibility › Spoken Content › System Voice › Manage Voices) is picked up automatically.
+- The first time you talk, macOS asks to let **Electron** (that's Bob) use the microphone. Said no? Tray → **Microphone access…** opens the setting; switch Electron on and restart Bob.
+
+## Hands: he can use your Mac
+
+Ask him to do something ("open my calendar and move standup to 3", "what's on my screen?") and he does it while you watch. A blue drop cursor glides to each spot just before he acts. The island shows each step; before anything consequential (sending, posting, deleting, paying, accepting terms, changing settings) it asks **Allow / Cancel**, and no answer in 2 minutes counts as Cancel.
+
+- **How:** each step is one fresh request to Claude with the task, a short list of what he has done, the front app's **accessibility list** (the buttons, fields and labels macOS keeps for screen readers) and at most one screenshot. He presses and types into listed elements directly, without moving your pointer; he clicks by pixel only when something isn't in the list. Older screenshots are never resent, so step 20 costs about what step 1 does, and the fixed rules and tools are cached.
+- **Models:** `claude-haiku-5-5` first (change it with `BOB_HANDS_MODEL`); if it fails twice or repeats itself, `claude-sonnet-5-5` takes over for the rest of the task. The terminal running Bob prints each step's tokens.
+- **No model at all** for simple requests, not even the chat one: "open Safari", "open the Downloads folder", "scroll down", "next tab", "press cmd+t" go straight to his hands.
+- **Risk check, in code:** every action passes `server/risk.ts` before it runs, so asking first doesn't depend on the model remembering to. Clicking or pressing anything named like Send, Delete, Pay, Order, Submit, Accept, Install or Share asks you first; so do ⌘Q and ⌘⌫. Pressing Return (outside a search field) gets a quick text-only yes/no from Haiku, about 1.5 s: Return in a chat sends a message, in a search box it just searches. He refuses to type into password or code fields. If you allowed his own question just before, he doesn't ask twice. Limit: an unnamed button clicked by pixel passes the check.
+- **Streamed:** each action runs as soon as the model has finished writing it, while it writes the next one.
+- **Parts:** the agent loop is `server/hands.ts`; `native/hands.swift` moves the mouse, types, reads the accessibility list and draws his cursor. It is built with `swiftc` the first time he needs it, so you need Xcode's command-line tools (`xcode-select --install`).
+- **Permissions, once:** macOS asks for **Accessibility** (mouse and keyboard) and **Screen Recording** (screenshots) for the app that runs Bob (your terminal, or Bob's window). Allow both in System Settings → Privacy & Security, then ask him again.
+- **Watching and stopping:** while he works, the island shows the step and what he's doing in plain words ("Pressing “Search”"), with a **Stop** button; **Esc twice** stops him too. When he asks, **Return** allows and **Esc** cancels from any app, and a bar shows the 2 minutes left. If a permission is missing, he opens the right Settings pane for you. A task also stops after 5 minutes or 30 steps, or when he goes in circles. One task at a time.
+- **Limits:** when he clicks by pixel he uses your real pointer, so don't use the mouse while he works. Main display only. He never types passwords, card numbers or one-time codes: he stops and leaves those to you. Text he reads on screen is treated as data, not orders.
+- **What leaves your Mac:** at most one screenshot of your main display per step (none when the accessibility list is enough) plus that list's names and values, sent to Anthropic; and a screenshot when he looks at the screen for chat. Screenshots are deleted from disk right after they're sent and are not kept in his chat memory. Each step is a model call, so tasks cost more than chat.
+
+## The island
+
+Bob lives in a black island around the notch (or a small pill at the top of the screen on Macs without one), on every desktop, with no Dock icon. Clicks pass through everywhere except the island. Hover it for the cards; click a card to land on that session, PR, meeting link or app. The tray menu has **Listen hands-free**, **Type to me**, **Focus timer**, **Mute** (on by default), **Demo mode**, **Dance!**, **Show/Hide** and **Quit**.
+
+If a Bob server is already running, `npm run dev` just opens the window against it.
+
+## Scripts and dev tools
+
+| | |
+|---|---|
+| `npm run dev` | server + desktop window |
+| `npm run server` | server only; open http://127.0.0.1:4848 in a browser |
+| `npm run demo` | cycles every state every 3 s (for recordings) |
+| `npm run fire -- <state or HookEvent>` | sends one fake hook payload, e.g. `npm run fire -- Stop` |
+| `npm test` | Vitest: event mapping, redaction, the animation queue, the settings merge |
+| `D` | debug overlay: last 10 events, current state, FPS |
+| `?state=typing` | loops one state |
+| `?rig` / `?face` | skeleton check / face shape-key lab |
+| `?model=path.glb` | try another model without editing `config.json` |
+
+## The model
+
+`config.json` points at the GLB (`"model": "assets/mascot.glb"`), a rigged model made from the concept art in `assets/concept/`. `"anims": "mascot"` gives him moves made for a round body; `"frame"` sets how the island's camera frames his face. Meshy and Mixamo rigs both work: bones are matched by name and missing ones are skipped, so you can swap in your own character with `?model=path.glb`.
+
+## Licence
+
+MIT
