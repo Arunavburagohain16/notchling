@@ -44,6 +44,8 @@ const settings = (pane: 'Privacy_Accessibility' | 'Privacy_ScreenCapture') =>
 /** Hold-Fn dictation (server/index.ts): the key going down, up, or used with another key (cancel). */
 let onFn: (what: 'down' | 'up' | 'cancel') => void = () => {};
 export const watchFn = (f: typeof onFn) => { onFn = f; };
+/** The helper watches Fn and Esc only while it runs: start one now (it may have just been restarted). */
+const watchFnAgain = () => { helper().catch(() => {}); };
 
 async function helper(): Promise<ChildProcess> {
   if (proc && proc.exitCode === null) return proc;
@@ -251,8 +253,15 @@ interface Ctx {
   elements: Element[]; granted: { n: number }; step: number;
 }
 
-/** Missing permissions: a checklist on the island that ticks as you allow each one, then the task carries on.
- *  ponytail: Screen Recording often counts only after the app restarts; then the checklist times out and says so. */
+/** A fresh helper: macOS applies a newly allowed permission only to processes started after it, so a helper
+ *  that was running when you clicked Allow never sees it (and its Fn and Esc watchers stay deaf). */
+async function freshHelper() {
+  const p = proc;
+  if (!p || p.exitCode !== null) return;
+  await new Promise<void>((r) => { p.once('exit', () => r()); p.kill(); });
+}
+
+/** Missing permissions: a checklist on the island that ticks as you allow each one, then the task carries on. */
 async function setup(info: Info, report: Report, signal: AbortSignal): Promise<Info> {
   info = { ...info, ...(await act<Info>('permissions')) };   // macOS's own prompts, once
   const show = () => report({ session: 'hands', state: 'needs_attention', bubble: 'I need two permissions to use your Mac',
@@ -267,10 +276,12 @@ async function setup(info: Info, report: Report, signal: AbortSignal): Promise<I
       : 'I still need Accessibility permission (System Settings → Privacy & Security → Accessibility).');
     await sleep(1500);
     const was = ok() ? '' : `${info.accessibility}${info.screen}`;
+    await freshHelper();
     info = { ...info, ...(await act<Info>('info')) };
     if (`${info.accessibility}${info.screen}` !== was) show();
   }
   report({ session: 'hands', state: 'thinking', bubble: 'all set, on it', setup: { accessibility: true, screen: true } });
+  watchFnAgain();
   return info;
 }
 
