@@ -300,8 +300,19 @@ async function setup(info: Info, report: Report, signal: AbortSignal): Promise<I
   return info;
 }
 
-/** His drop on screen from the start, trailing your pointer; `say` puts text in a bubble beside it. */
-export const showCursor = () => act('show', { visible: true, follow: true }).catch(() => {});
+/** His drop shows only while something holds it: you talking to him or his reply ('talk', from the page),
+ *  dictation, or a task ('hands', where it goes where he acts instead of trailing your pointer). ms: let go after that long.
+ *  `say` bubbles only show while it's up. */
+const holds = new Set<string>();
+const letGo = new Map<string, ReturnType<typeof setTimeout>>();
+export function holdCursor(who: string, on: boolean, ms = 0) {
+  clearTimeout(letGo.get(who));
+  if (!on && ms > 0) { letGo.set(who, setTimeout(() => holdCursor(who, false), ms)); return; }
+  const had = holds.size > 0;
+  if (on) holds.add(who); else holds.delete(who);
+  if (!on && !had) return;
+  act('show', { visible: holds.size > 0, follow: !holds.has('hands') }).catch(() => {});
+}
 // Long replies: the newest part.
 export const sayAtCursor = (text: string, ms = 4000) => act('say', { text: text.length > 700 ? '…' + text.slice(-700) : text, ms }).catch(() => {});
 
@@ -334,7 +345,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
     let info = await act<Info>('info');
     if (!info.accessibility || (!info.screen && !quick)) info = await setup(info, report, ac.signal);
     const scale = Math.max(info.width, info.height) / SHOT;
-    await act('show', { visible: true, follow: false });   // he's driving: the drop goes where he acts
+    holdCursor('hands', true);   // he's driving: the drop goes where he acts
     await act('target');   // the app you were in, not Bob's island, gets the keystrokes
 
     if (quick) {
@@ -424,7 +435,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
     current = undefined;
     report({ session: 'hands', work: null });
     onStop = () => {};
-    await act('show', { visible: true, follow: true }).catch(() => {});   // back to trailing your pointer
+    holdCursor('hands', false);
   }
 }
 

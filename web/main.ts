@@ -200,6 +200,7 @@ function layout() {
   island.classList.toggle('idle', !tall && !showLive);
   island.classList.toggle('attn', !!attn);
   island.classList.toggle('working', !workBox.hidden);
+  cursorWanted();
   document.body.classList.toggle('hint-on', islandHover && !tall && !showLive);
   const panel = island.querySelector<HTMLElement>('.panel')!;
   // Right ear: the status line (badge 16 + gap 6 + text + padding 20); empty at rest.
@@ -467,11 +468,19 @@ function replyAtCursor(text: string, done: boolean) {
   };
   if (done || performance.now() - lastSent > 150) post(); else pending = window.setTimeout(post, 150);   // at most ~7 updates a second
 }
+// His cursor on screen only while you talk to him or he replies (or speaks), plus a moment after; server/hands.ts holdCursor.
+let replying = false, cursorUntil = 0, cursorLinger = 1500, cursorOn = false;
+function cursorWanted() {
+  const now = performance.now();
+  if (recording || handsRec || replying || speaker.speaking) { cursorUntil = now + cursorLinger; }
+  const want = now < cursorUntil;
+  if (want !== cursorOn && atCursor()) fetch('/cursor', { method: 'POST', body: JSON.stringify({ visible: (cursorOn = want) }) }).catch(() => {});
+}
 function onReply(ev: BuddyEvent) {
   const { reply } = ev;
   if (ev.state && !forced) play(ev.state);
   if (!reply) return;
-  if (reply.text === '' && !reply.done) { chatReply.textContent = ''; openChat(); }
+  if (reply.text === '' && !reply.done) { chatReply.textContent = ''; openChat(); replying = true; cursorLinger = 1500; }
   if (reply.text) {
     chatReply.textContent += reply.text;
     chatReply.scrollTop = chatReply.scrollHeight;
@@ -479,7 +488,11 @@ function onReply(ev: BuddyEvent) {
     if (handsTurn) replyAtCursor(chatReply.textContent, false);
   }
   if (reply.done) {
-    if (handsTurn && chatReply.textContent) replyAtCursor(chatReply.textContent, true);
+    replying = false;
+    if (handsTurn && chatReply.textContent) {   // the answer stays beside his cursor long enough to read
+      replyAtCursor(chatReply.textContent, true);
+      cursorLinger = Math.min(40_000, Math.max(5000, chatReply.textContent.length * 65));
+    }
     replied?.();
     rest('thinking');
     if (spokenTurn) {

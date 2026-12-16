@@ -128,7 +128,8 @@ function mapEvent(p: HookPayload): BuddyEvent | null {
   const tool = str(p.tool_name);
   switch (p.hook_event_name) {
     case 'UserPromptSubmit': {
-      const title = redact(str(p.prompt).replace(/\s+/g, ' ').trim()).slice(0, 60);
+      // Tagged blocks (<system-reminder>…, pasted content) aren't what you asked: leave them out of the card's title.
+      const title = redact(str(p.prompt).replace(/<([a-z][\w-]*)[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 60);
       return { state: 'listening', bubble: 'on it', session, ...(title ? { title } : {}) };
     }
     case 'PreToolUse': return { state: toolState(tool), bubble: redact(toolBubble(tool, p.tool_input ?? {})), session };

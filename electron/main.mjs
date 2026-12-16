@@ -13,7 +13,7 @@ const URL = `http://127.0.0.1:${PORT}/`;
 if (PORT !== '4848') app.setPath('userData', `${app.getPath('userData')}-${PORT}`);
 // The island lives at the top centre of the main screen, over the menu bar and the notch. The window is
 // big enough for the island fully open; everything outside the island is click-through (see 'hover').
-const WIN = { width: 460, height: 340 };
+const WIN = { width: 460, height: 760 };   // tall enough for a long reply plus two rows of cards; click-through outside them
 const stateFile = path.join(app.getPath('userData'), 'window.json');
 
 const load = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };

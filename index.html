@@ -17,14 +17,14 @@
               background: #000; color: #fff; overflow: hidden; border-radius: 0 0 calc(var(--bar) / 2 + 4px) calc(var(--bar) / 2 + 4px);
               transition: width .5s var(--spring), height .5s var(--spring), border-radius .5s var(--spring), box-shadow .4s; }
     #island.floating { top: 6px; border-radius: calc(var(--bar) / 2); }
-    #island.tall { border-radius: 0 0 28px 28px; box-shadow: 0 14px 40px rgba(0,0,0,.45); }
+    #island.tall { border-radius: 0 0 28px 28px; box-shadow: 0 0 0 1px rgba(255,255,255,.09); }   /* a hairline, not a blur: blurred black turns into a grey wash in a transparent window */
     #island.floating.tall { border-radius: 28px; }
     #island[data-state=reading] { --tint: #64d2ff; } #island[data-state=running] { --tint: #bf5af2; }
     #island[data-state=thinking] { --tint: #5e5ce6; } #island[data-state=listening] { --tint: #ff9f0a; }
     #island[data-state=done] { --tint: #30d158; } #island[data-state=needs_attention] { --tint: #ffd60a; }
     #island[data-state=error], #island[data-state=failed_turn] { --tint: #ff453a; }
     #island[data-state=sleep], #island[data-state=sit], #island[data-state=idle] { --tint: #8e8e93; }
-    #island.attn { box-shadow: 0 0 0 1.5px rgba(255,214,10,.55), 0 14px 40px rgba(0,0,0,.45); }
+    #island.attn { box-shadow: 0 0 0 1.5px rgba(255,214,10,.55); }
     /* Him: his head, rendered live, in a circle that grows from the left ear into the expanded card. */
     #island .face { position: absolute; left: 7px; top: 4px; width: calc(var(--bar) - 8px); height: calc(var(--bar) - 8px);
               border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 35%, #3a3a3c, #1c1c1e 70%);
@@ -105,7 +105,7 @@
     #tiles.floating { top: calc(var(--bar) + 16px); }
     #tiles .tile { width: 104px; box-sizing: border-box; padding: 10px 12px 11px; border: 0; border-radius: 18px; cursor: pointer;
               display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; align-self: flex-start; text-align: left; font-family: inherit;
-              color: #fff; background: #000; box-shadow: 0 10px 30px rgba(0,0,0,.4);
+              color: #fff; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.09);
               animation: pop .42s var(--spring) backwards; animation-delay: calc(var(--i) * 40ms); }
     @keyframes pop { from { opacity: 0; transform: translateY(-10px) scale(.92); } }
     #tiles .tile:hover { background: #1c1c1e; }
@@ -117,14 +117,14 @@
     #tiles .tile em { font-style: normal; font-size: 10.5px; color: var(--label2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #tiles .tile small { font-size: 11px; color: var(--label2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #tiles .tile svg { width: 13px; height: 13px; flex: none; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-    #tiles .tile.waiting, #tiles .tile.approval { box-shadow: inset 0 0 0 2px #ff9f0a, 0 10px 30px rgba(0,0,0,.4); }
+    #tiles .tile.waiting, #tiles .tile.approval { box-shadow: inset 0 0 0 2px #ff9f0a; }
     #tiles .tile.waiting small, #tiles .tile.approval small { color: #ff9f0a; }
     #tiles .tile.waiting svg, #tiles .tile.approval svg { stroke: #ff9f0a; }
-    #tiles .tile.fail { box-shadow: inset 0 0 0 2px #ff453a, 0 10px 30px rgba(0,0,0,.4); }
+    #tiles .tile.fail { box-shadow: inset 0 0 0 2px #ff453a; }
     #tiles .tile.fail small { color: #ff453a; } #tiles .tile.fail svg { stroke: #ff453a; }
     #tiles .tile.pr small { color: #30d158; } #tiles .tile.pr svg { stroke: #30d158; }
     #tiles .tile.done small { color: #30d158; }
-    #tiles .tile.build { box-shadow: inset 0 0 0 2px #ff453a, 0 10px 30px rgba(0,0,0,.4); }
+    #tiles .tile.build { box-shadow: inset 0 0 0 2px #ff453a; }
     #tiles .tile.build small { color: #ff453a; } #tiles .tile.build svg { stroke: #ff453a; }
     #tiles .tile.meeting small { color: #64d2ff; } #tiles .tile.meeting svg { stroke: #64d2ff; }
     #tiles .tile.task svg { stroke: #0a84ff; }

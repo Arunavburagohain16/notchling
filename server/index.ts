@@ -8,7 +8,7 @@ import { createServer as createVite } from 'vite';
 import { mapHook, type BuddyEvent } from './events.ts';
 import { callLink, startAmbient } from './ambient.ts';
 import { chat, describeNow, isBusy, type Activity } from './brain.ts';
-import { act, answer, HandsError, instant, openSetup, runTask, sayAtCursor, showCursor, stop, taskApp, watchFn } from './hands.ts';
+import { act, answer, HandsError, holdCursor, instant, openSetup, runTask, sayAtCursor, stop, taskApp, watchFn } from './hands.ts';
 import { tidy } from './dictate.ts';
 import { cloneReady, speakClone, startCloneVoice, transcribe, VoiceError } from './voice.ts';
 import { kokoroReady, speakKokoro, startKokoro } from './kokoro.ts';
@@ -113,15 +113,18 @@ function handleDictate(req: http.IncomingMessage, res: http.ServerResponse) {
     const reply = (status: number, body: object) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
     if (size > MAX_AUDIO) return reply(413, { error: 'That was too long for me.' });
     try {
+      holdCursor('dictate', true);
       sayAtCursor('Writing…', 0);
       const text = await tidy(await transcribe(Buffer.concat(chunks)), dictateApp);
       if (text) await act('paste', { text });
       sayAtCursor(text ? '' : "I didn't catch that", text ? 1 : 2000);
+      holdCursor('dictate', false, text ? 300 : 2000);
       reply(200, { text });
     } catch (e) {
       if (!(e instanceof VoiceError) && !(e instanceof HandsError)) console.error('[bob] dictation failed:', e);
       const msg = e instanceof VoiceError || e instanceof HandsError ? e.message : "I couldn't type that.";
       sayAtCursor(msg, 4000);
+      holdCursor('dictate', false, 4000);
       reply(500, { error: msg });
     }
   });
@@ -294,6 +297,12 @@ server.on('request', (req, res) => {
     });
     return;
   }
+  if (req.method === 'POST' && path === '/cursor') {   // the page: you're talking to him, or he's replying
+    let body = '';
+    req.on('data', (c: Buffer) => { if (body.length < 256) body += c; });
+    req.on('end', () => { try { holdCursor('talk', JSON.parse(body).visible === true); } catch { /* ignore */ } res.writeHead(204).end(); });
+    return;
+  }
   if (req.method === 'POST' && path === '/stop') { stop(); return res.writeHead(204).end(); }
   if (req.method === 'POST' && path === '/say') {   // the island's status line, shown beside his cursor instead
     let body = '';
@@ -335,7 +344,6 @@ let ambient = { focus: (_on: boolean) => {}, base: () => 'idle' as BuddyEvent['b
 server.listen(PORT, HOST, () => {
   ambient = startAmbient(broadcast);   // only once we own the port: a second server would double every reminder
   startCloneVoice();                   // same: one copy of the voice model in memory
-  if (process.platform === 'darwin') showCursor();   // his drop is always on screen, not only during tasks
   console.log(`[bob] http://${HOST}:${PORT}`);
   if (APP) openApp();
 });
