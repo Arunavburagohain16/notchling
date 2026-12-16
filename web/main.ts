@@ -290,6 +290,15 @@ function openChat() {
   chatBox.hidden = false;
   chatInput.focus();
 }
+/** Closes the reply after `ms`; if you're typing, he's talking or listening then, it checks again shortly
+ * instead of giving up (giving up left the island open for good). */
+function lingerThenClose(ms: number) {
+  clearTimeout(chatTimer);
+  chatTimer = window.setTimeout(() => {
+    if (chatInput.value || speaker.busy || recording) lingerThenClose(5_000);
+    else closeChat();
+  }, ms);
+}
 function closeChat() {
   chatBox.hidden = true;
   chatInput.blur();
@@ -465,7 +474,7 @@ function onReply(ev: BuddyEvent) {
       // Your turn again: listen as soon as he's finished saying it.
       speaker.drained().then(() => { if (conversing && !chatBox.hidden && !recording) talkByVoice(); });
     }
-    chatTimer = window.setTimeout(() => { if (!chatInput.value && !speaker.busy && !recording) closeChat(); }, CHAT_LINGER);
+    lingerThenClose(CHAT_LINGER);
   }
 }
 

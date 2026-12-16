@@ -119,6 +119,11 @@
     #tiles .tile.focus svg { stroke: #bf5af2; }
     #chat .heard { color: var(--label2); font-size: 12px; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #chat .reply { font-size: 14px; line-height: 1.4; max-height: 140px; overflow-y: auto; white-space: pre-wrap; margin-bottom: 10px; }
+    /* macOS-style overlay scroll bar: thin, no track, only while the pointer is over the reply. */
+    #chat .reply::-webkit-scrollbar { width: 6px; background: transparent; }
+    #chat .reply::-webkit-scrollbar-track, #chat .reply::-webkit-scrollbar-corner { background: transparent; }
+    #chat .reply::-webkit-scrollbar-thumb { border-radius: 3px; background: transparent; }
+    #chat .reply:hover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); }
     #chat .heard:empty, #chat .reply:empty { display: none; }
     body.replies-at-cursor #chat .reply { display: none; }   /* desktop: his answer shows beside his cursor */
     body.replies-at-cursor #chat .heard { white-space: normal; font-size: 13px; color: rgba(255,255,255,.85); margin-bottom: 8px; }
