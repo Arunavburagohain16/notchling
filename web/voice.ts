@@ -107,7 +107,10 @@ export class Speaker {
     // A free Premium or Enhanced download of the same voice (System Settings › Accessibility › Spoken Content) wins.
     const rank = (v: SpeechSynthesisVoice) => (/premium/i.test(v.name) ? 0 : /enhanced/i.test(v.name) ? 1 : 2);
     const pick = () => {
-      this.voice = speechSynthesis.getVoices().filter((v) => voiceName && v.name.startsWith(voiceName)).sort((a, b) => rank(a) - rank(b))[0];
+      // Your voice's best download; else any Premium or Enhanced English voice beats a compact one.
+      const all = speechSynthesis.getVoices(), mine = all.filter((v) => voiceName && v.name.startsWith(voiceName)).sort((a, b) => rank(a) - rank(b));
+      const better = all.filter((v) => v.lang.startsWith('en') && rank(v) < 2).sort((a, b) => rank(a) - rank(b));
+      this.voice = mine[0] && rank(mine[0]) < 2 ? mine[0] : better[0] ?? mine[0];
     };
     pick();
     speechSynthesis.addEventListener('voiceschanged', pick);

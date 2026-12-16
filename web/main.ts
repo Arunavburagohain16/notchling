@@ -285,10 +285,11 @@ const speaker = new Speaker(config.voice, !!config.voiceClone);
 let chatTimer = 0, spokenTurn = false, conversing = false;
 type Recording = ReturnType<typeof record> & { cancelled?: boolean };
 let recording: Recording | undefined;
-function openChat() {
+/** Voice first: the text box only shows when you chose to type (tray › Type to me). */
+function openChat(typing = false) {
   clearTimeout(chatTimer);
   chatBox.hidden = false;
-  chatInput.focus();
+  if (typing) { chatBox.classList.add('typing'); chatInput.focus(); }
 }
 /** Closes the reply after `ms`; if you're typing, he's talking or listening then, it checks again shortly
  * instead of giving up (giving up left the island open for good). */
@@ -301,6 +302,7 @@ function lingerThenClose(ms: number) {
 }
 function closeChat() {
   chatBox.hidden = true;
+  chatBox.classList.remove('typing');
   chatInput.blur();
   chatHeard.textContent = '';
 }
@@ -340,7 +342,7 @@ async function talkByVoice() {
     conversing = false;
     rest('listening');
   } catch {
-    chatReply.textContent = "I can't hear you: allow the microphone for Electron (tray › Microphone access…).";
+    chatReply.textContent = "I can't hear you: allow the microphone for Bob the Notchling (tray › Microphone access…).";
     conversing = false;
     rest('listening');
   } finally {
@@ -367,7 +369,7 @@ function dictate(what: 'start' | 'stop' | 'cancel') {
     micDot.hidden = false;
     rec.done.then(async (wav) => {
       if (wav && !rec.cancelled) await fetch('/dictate', { method: 'POST', body: wav }).catch(() => {});
-    }, () => fetch('/say', { method: 'POST', body: JSON.stringify({ text: 'Allow the microphone for Electron to dictate', ms: 4000 }) }).catch(() => {}))
+    }, () => fetch('/say', { method: 'POST', body: JSON.stringify({ text: 'Allow the microphone for Bob the Notchling to dictate', ms: 4000 }) }).catch(() => {}))
       .finally(() => {
         if (dictation === rec) dictation = undefined;
         dictatedAt = performance.now();
@@ -382,14 +384,16 @@ function dictate(what: 'start' | 'stop' | 'cancel') {
 }
 // Whisper's usual guesses at silence or room noise: not worth a turn.
 const NOISE = /^\W*$|^\W*(\[.*\]|\(.*\)|thank you\.?|thanks for watching!?|you|bye\.?)\W*$/i;
+let loopRun = 0;
 async function listenLoop() {
-  while (handsFree) {
+  const run = ++loopRun;                                  // turning it off and on again must not leave two loops
+  while (handsFree && run === loopRun) {
     const rec: Recording = record((l) => micDot.style.setProperty('--level', l.toFixed(2)));
     handsRec = rec;
     const began = performance.now();
     let wav: Blob | null;
     try { wav = await rec.done; }
-    catch { chatReply.textContent = "I can't hear you: allow the microphone for Electron (tray › Microphone access…)."; openChat(); return setHandsFree(false); }
+    catch { chatReply.textContent = "I can't hear you: allow the microphone for Bob the Notchling (tray › Microphone access…)."; openChat(); return setHandsFree(false); }
     finally { micDot.style.setProperty('--level', '0'); }
     if (!handsFree || rec.cancelled) break;
     if (!wav) continue;                                   // quiet for a while: just listen again
@@ -402,6 +406,8 @@ async function listenLoop() {
     const done = new Promise<void>((r) => { replied = r; setTimeout(r, 60_000); });   // don't talk over his answer
     await send(text, true);
     await done;
+    await speaker.drained();                              // never listen while he talks: the mic would hear him
+    while (speaker.speaking) await new Promise((r) => setTimeout(r, 200));
   }
 }
 function setHandsFree(on: boolean) {
@@ -414,9 +420,11 @@ function setHandsFree(on: boolean) {
 micDot.addEventListener('click', (e) => { e.stopPropagation(); setHandsFree(false); });
 const talkKey = () => setHandsFree(!handsFree);
 chatBox.querySelector('.mic')!.addEventListener('click', talkByVoice);
+// Back to the notch: folds the reply away now (hands-free keeps listening; its orange dot stays).
+chatBox.querySelector('.tuck')!.addEventListener('click', (e) => { e.stopPropagation(); cancelListening(); speaker.stop(); clearTimeout(chatTimer); closeChat(); });
 // Click the island to type to him. The desktop window has no Dock icon, so it asks the shell for focus first.
 island.querySelector('.bar')!.addEventListener('click', () => {
-  if (!controls.enabled) { desktop?.focus(); openChat(); }
+  if (!controls.enabled) talkByVoice();                // click the island and talk
 });
 chatInput.addEventListener('input', () => {
   clearTimeout(chatTimer);
@@ -524,7 +532,7 @@ function shell() {
 }
 
 const api = {
-  root, bones, poser, say, play, hold, handle, anim, time, prefs, shell, clones, scene, camera, controls, face, openChat, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
+  root, bones, poser, say, play, hold, handle, anim, time, prefs, shell, clones, scene, camera, controls, face, openChat: () => { desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
   render: () => renderer.render(scene, camera),
   get forced() { return forced; },
   setListen: (on: boolean) => { listen = on; },

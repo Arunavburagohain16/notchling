@@ -127,7 +127,14 @@
     #chat .heard:empty, #chat .reply:empty { display: none; }
     body.replies-at-cursor #chat .reply { display: none; }   /* desktop: his answer shows beside his cursor */
     body.replies-at-cursor #chat .heard { white-space: normal; font-size: 13px; color: rgba(255,255,255,.85); margin-bottom: 8px; }
-    #chat .row { display: flex; gap: 8px; }
+    #chat { position: relative; }
+    #chat .row { display: none; gap: 8px; }
+    #chat.typing .row { display: flex; }   /* voice first: the text box shows only for tray › Type to me */
+    #chat .heard, #chat .reply { padding-right: 28px; }
+    #chat .tuck { position: absolute; top: -4px; right: -4px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.1); cursor: pointer; display: grid; place-items: center; }
+    #chat .tuck:hover { background: rgba(255, 255, 255, 0.2); }
+    #chat .tuck svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     #chat input { box-sizing: border-box; flex: 1; min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; outline: none;
               font: 14px inherit; font-family: inherit; color: #fff; background: var(--fill); }
     #chat input::placeholder { color: var(--label2); }
@@ -153,6 +160,7 @@
       <div id="msg" hidden><div class="title"></div><div class="text"></div><div class="checks"></div><div class="actions"></div><div class="timer"><i></i></div></div>
       <div id="work" hidden><div class="title"></div><div class="row"><div class="text"></div><button class="stop">Stop</button></div><div class="busy"><i></i></div></div>
       <div id="chat" hidden>
+        <button class="tuck" title="Back to the notch" aria-label="Back to the notch"><svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5" /></svg></button>
         <div class="heard"></div><div class="reply"></div>
         <div class="row">
           <input placeholder="Talk to me…" maxlength="4000" />
