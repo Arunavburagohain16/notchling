@@ -62,7 +62,8 @@ const ICON = {   // 16 pt menu bar icons, drawn like the system's
   control: '<svg width="17" height="15" viewBox="0 0 17 15"><rect x=".8" y=".8" width="15.4" height="5.6" rx="2.8" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="13.4" cy="3.6" r="1.8" fill="currentColor"/><rect x=".8" y="8.6" width="15.4" height="5.6" rx="2.8" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="3.6" cy="11.4" r="1.8" fill="currentColor"/></svg>',
 };
 
-function desktop(appName) {
+function desktop(appName, viewport = DISPLAY) {
+  const edge = 16 + (viewport - DISPLAY) / 2;   // a narrower viewport is the middle of the screen: the menus run off its sides
   const menus = MENUS[appName].map((m) => `<span>${m}</span>`).join('');
   return `<div id="rs-wall"></div><div id="rs-bar">
     <div class="l"><b>${appName}</b>${menus}</div>
@@ -72,7 +73,8 @@ function desktop(appName) {
     #rs-bar { position: fixed; top: 0; left: 0; right: 0; height: 37px; z-index: -1; display: flex; justify-content: space-between; align-items: center;
       padding: 0 16px; box-sizing: border-box; color: rgba(0,0,0,.86); font: 500 13.5px/1 -apple-system, BlinkMacSystemFont, sans-serif;
       background: rgba(255,255,255,.42); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); }
-    #rs-bar .l, #rs-bar .r { display: flex; align-items: center; gap: 20px; }
+    #rs-bar .l, #rs-bar .r { position: absolute; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
+    #rs-bar .l { left: ${edge}px; } #rs-bar .r { right: ${edge}px; }
     #rs-bar .r { gap: 18px; }
     #rs-bar b { font-weight: 700; }
     #rs-bar img { width: 18px; height: 18px; }
@@ -133,6 +135,8 @@ async function shoot(shot) {
   console.log(`docs/images/${shot.name}.webp`, img.getSize(), `${Math.round(fs.statSync(webp).size / 1024)} KB`);
 }
 
+module.exports = { desktop, DISPLAY, wait };
+if (require.main !== module) return;
 const only = SHOTS.find((s) => s.name === process.argv.at(-1));
 if (only) app.whenReady().then(() => shoot(only)).catch((e) => { console.error(only.name, e.message); process.exitCode = 1; }).finally(() => app.quit());
 else {
