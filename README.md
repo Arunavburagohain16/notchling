@@ -23,7 +23,7 @@
 
 ## A look at the island
 
-*Captured from the app's own page, with sample events standing in for real tasks and sessions.*
+*Captured from the app's own page, with sample events standing in for real tasks and sessions. To re-shoot them after a UI change, keep Bob running and run `npx electron scripts/readme-shots/main.cjs` (add a name such as `working` for just one).*
 
 **He does the task while you watch.** The island shows what his hands are doing now and which step he's on, with a **Stop** button. A blue ring around his face means he's working.
 
@@ -166,6 +166,7 @@ If a Bob server is already running, `npm run dev` just opens the window against 
 | `npm run dev` | server + desktop window |
 | `npm run server` | server only; open http://127.0.0.1:4848 in a browser |
 | `npm run demo` | cycles every state every 3 s (for recordings) |
+| `npx electron scripts/readme-shots/main.cjs` | re-captures the README pictures in `docs/images` from the running app |
 | `npm run fire -- <state or HookEvent>` | sends one fake hook payload, e.g. `npm run fire -- Stop` |
 | `npm test` | Vitest: event mapping, redaction, the animation queue, the settings merge |
 | `D` | debug overlay: last 10 events, current state, FPS |
