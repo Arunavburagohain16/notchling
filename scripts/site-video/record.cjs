@@ -95,7 +95,7 @@ app.whenReady().then(async () => {
   }
   fs.writeFileSync(path.join(tmp, 'list.txt'), list.join('\n') + `\nfile '${frames.at(-1).file}'\n`);
   const sw = W * X, sh = SCREEN * X;
-  const graph = `[0:v]scale=${sw}:${Math.round(sh)},pad=${W * X}:${H * X}:0:${Math.round((TOP + BEZEL + EDGE) * X)}:white[s];[s][1:v]overlay=0:0,format=yuv420p`;
+  const graph = `color=white:s=${W * X}x${H * X}[bg];[0:v]scale=${sw}:${Math.round(sh)}[sc];[bg][sc]overlay=0:${Math.round((TOP + BEZEL + EDGE) * X)}:shortest=1[s];[s][1:v]overlay=0:0,format=yuv420p`   // not pad: it put the screen at half the y asked;
   const enc = (args, file) => {
     const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(tmp, 'list.txt'), '-i', path.join(tmp, 'overlay.png'),
       '-filter_complex', graph, '-r', String(FPS), ...args, path.join(OUT, file)], { stdio: 'inherit' });
