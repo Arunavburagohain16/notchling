@@ -79,6 +79,17 @@
     @keyframes runout { from { width: 100%; } to { width: 0; } }
     /* Working: what his hands are doing now, with Stop (same as Esc twice) and a shimmer, since step counts aren't known ahead. */
     #work .row { display: flex; align-items: center; gap: 10px; }
+    #work .text { font-weight: 600; }
+    #work .title { margin: 2px 0 0; font-size: 11px; font-weight: 400; }   /* design: what he's doing, then step · task */
+    #island.working .face { box-shadow: 0 0 0 2px #0a84ff; border-radius: 50%; }
+    /* Idle, pointer on the island: how to talk to him, just under it (session tiles move down to make room). */
+    #hint { position: fixed; top: calc(var(--below, var(--bar)) + 8px); left: 50%; transform: translateX(-50%); padding: 6px 12px;
+            border-radius: 10px; background: rgba(0, 0, 0, .72); color: rgba(255, 255, 255, .85); font-size: 12px; white-space: nowrap;
+            pointer-events: none; opacity: 0; transition: opacity .2s; }
+    #hint kbd { display: inline-block; min-width: 16px; padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, .14);
+                color: rgba(255, 255, 255, .8); font: 600 11px/16px inherit; text-align: center; }
+    body.hint-on #hint { opacity: 1; }
+    body.hint-on #tiles { top: calc(var(--below, var(--bar)) + 48px); }
     #work .text { flex: 1; min-width: 0; -webkit-line-clamp: 2; }
     #work .stop { flex: none; height: 30px; padding: 0 14px; border: 0; border-radius: 15px; cursor: pointer; font: 600 13px/1 inherit;
               font-family: inherit; color: #fff; background: var(--fill); }
@@ -158,7 +169,7 @@
     </div>
     <div class="panel">
       <div id="msg" hidden><div class="title"></div><div class="text"></div><div class="checks"></div><div class="actions"></div><div class="timer"><i></i></div></div>
-      <div id="work" hidden><div class="title"></div><div class="row"><div class="text"></div><button class="stop">Stop</button></div><div class="busy"><i></i></div></div>
+      <div id="work" hidden><div class="row"><div class="text"></div><button class="stop">Stop</button></div><div class="title"></div><div class="busy"><i></i></div></div>
       <div id="chat" hidden>
         <button class="tuck" title="Back to the notch" aria-label="Back to the notch"><svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5" /></svg></button>
         <div class="heard"></div><div class="reply"></div>
@@ -169,6 +180,7 @@
       </div>
     </div>
   </div>
+  <div id="hint">Click to talk · <kbd>⇧⌘Space</kbd> to speak</div>
   <pre id="rig" hidden></pre>
   <pre id="debug" hidden>debug: waiting for the first second…</pre>
   <script type="module" src="/web/main.ts"></script>

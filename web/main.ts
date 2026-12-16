@@ -104,13 +104,15 @@ workBox.querySelector<HTMLButtonElement>('.stop')!.onclick = () => { fetch('/sto
 function showWork(w: BuddyEvent['work']) {
   work = w;
   if (!w) return;
-  workBox.querySelector('.title')!.textContent = `On your Mac${w.step ? ` · step ${w.step}` : ''} · ${w.task}`;
+  workBox.querySelector('.title')!.textContent = `${w.step ? `Step ${w.step} · ` : ''}${w.task}`;
   workBox.querySelector('.text')!.textContent = w.doing;
 }
 // Return allows and Esc cancels while he asks; the shell holds those two keys only for that long.
 let keysOn = false;
 const holdKeys = (on: boolean) => { if (on !== keysOn) desktop?.keys((keysOn = on)); };
-island.title = 'Click to talk · ⇧⌘Space to speak';
+let islandHover = false;   // idle + pointer on the island: the hint under it (#hint)
+island.addEventListener('pointerenter', () => { islandHover = true; });
+island.addEventListener('pointerleave', () => { islandHover = false; });
 const head = bones.get('head');
 const inspect = params.has('rig') || params.has('face') || params.has('orbit') || params.has('lab');
 if (inspect) document.body.classList.add('inspect');
@@ -191,11 +193,14 @@ function layout() {
   msgBox.hidden = !attn;
   workBox.hidden = !work || !!attn;
   const tall = !!attn || !workBox.hidden || !chatBox.hidden;
-  const showLive = !liveAtCursor && !tall && (performance.now() < liveUntil || zzz);
+  // The status line (done, opened Safari...) always shows in the island; his hands' also shows by the cursor.
+  const showLive = !tall && (performance.now() < liveUntil || zzz);
   island.classList.toggle('tall', tall);
   island.classList.toggle('live', showLive);
   island.classList.toggle('idle', !tall && !showLive);
   island.classList.toggle('attn', !!attn);
+  island.classList.toggle('working', !workBox.hidden);
+  document.body.classList.toggle('hint-on', islandHover && !tall && !showLive);
   const panel = island.querySelector<HTMLElement>('.panel')!;
   // Right ear: the status line (badge 16 + gap 6 + text + padding 20); empty at rest.
   const tx = live.querySelector<HTMLElement>('.tx');
