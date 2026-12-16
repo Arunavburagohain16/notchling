@@ -170,7 +170,7 @@ export class Presence {
   }
 
   private fresh = false;
-  /** One shape for every tile: icon (or colour square), an optional small line above, the title, one status line. */
+  /** One shape for every tile: the project line (or the title) led by its icon or colour dot, the title, one status line. */
   private tile(kind: string, i: number, mark: string | undefined, title: string, status: string, above = '', tip = '') {
     const tile = document.createElement('button');
     tile.className = `tile ${kind}`;
@@ -180,13 +180,12 @@ export class Presence {
     let dot: Element;
     if (mark?.startsWith('M')) dot = icon(mark);
     else { dot = document.createElement('i'); (dot as HTMLElement).style.background = mark ?? '#888'; }
-    const text = document.createElement('span');
-    if (above) { const em = document.createElement('em'); em.textContent = above; text.append(em); }
-    const name = document.createElement('b'), state = document.createElement('small');
+    const head = document.createElement('div'), name = document.createElement('b'), state = document.createElement('small');
+    head.className = 'head';
     name.textContent = title;
     state.textContent = status;
-    text.append(name, state);
-    tile.append(dot, text);
+    if (above) { const em = document.createElement('em'); em.textContent = above; head.append(dot, em); tile.append(head, name, state); }
+    else { head.append(dot, name); tile.append(head, state); }
     return tile;
   }
 
@@ -198,7 +197,7 @@ export class Presence {
     const task = hands && !waiting && (done || s.state === 'failed_turn') && !!s.project;
     const kind = waiting ? (s.confirm ? 'approval' : 'waiting') : task ? 'task' : s.badge?.kind ?? (done ? 'done' : 'working');
     const mark = { approval: ICON.shield, waiting: ICON.ask, pr: ICON.pr, fail: ICON.fail, build: ICON.build, task: ICON.task }[kind as string]
-      ?? this.color(id);
+      ?? this.color(s.project ?? id);   // one colour per project, the same in every session of it
     const seen = (t: string) => (s.unseen ? `${t} · not seen` : t);
     const status = kind === 'approval' ? 'Allow / Cancel' : waiting ? 'Needs you' : task ? s.activity : s.badge ? s.badge.text
       : done ? seen('Done') : s.state === 'failed_turn' ? seen('Stopped') : `Working${mins ? ` · ${mins}m` : ''}`;
