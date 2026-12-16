@@ -52,6 +52,8 @@ export class Presence {
   private renderedAt = 0;
   private shown = false;
   private leaveTimer = 0;
+  /** Tray › Show Claude Code sessions. Off: only his own hands' tile and questions show. */
+  sessionsOn = true;
 
   constructor(
     private readonly target: HTMLElement,      // click: open the terminal that needs you
@@ -122,12 +124,12 @@ export class Presence {
   }
 
   /** True while some session is waiting for you (the bubble stays up until then). */
-  get isWaiting() { return this.waiting !== undefined; }
+  get isWaiting() { return this.waiting !== undefined && (this.sessionsOn || this.waiting === 'hands'); }
 
   update() {
     const now = clock();
     if (this.hovering && now > this.renderedAt + 1) this.render();   // keep minutes and states fresh
-    if (this.waiting === undefined || now < this.remindAt || this.reminders >= MAX_REMINDERS) return;
+    if (!this.isWaiting || now < this.remindAt || this.reminders >= MAX_REMINDERS) return;
     this.reminders++;
     this.remindAt = now + REMIND_EVERY;
     this.remind();
@@ -144,7 +146,7 @@ export class Presence {
     this.target.style.cursor = this.active() ? 'pointer' : '';
     const now = (this.renderedAt = clock());
     // Only real sessions (a project folder) and his hands: Dance, the demo and the timer carry no project.
-    const live = [...this.sessions.entries()].reverse().filter(([id, s]) => (id === 'hands' || s.project) &&
+    const live = [...this.sessions.entries()].reverse().filter(([id, s]) => (id === 'hands' || (this.sessionsOn && s.project)) &&
       now - s.last < (s.unseen ? UNSEEN_FOR : s.state === 'done' || s.state === 'failed_turn' ? DONE_FOR : QUIET_FOR));
     const ms = now * 1000, MIN = 60_000;
     // A meeting counts from 5 min before until 10 min after it starts; then it's gone.

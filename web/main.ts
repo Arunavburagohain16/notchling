@@ -503,6 +503,8 @@ function handle(ev: BuddyEvent) {
   if (ev.dictate) return dictate(ev.dictate);
   if (ev.session === 'hands' && (ev.work || ev.state)) handsJoined();
   if (ev.card || ev.uncard) presence.setCard(ev);   // a meeting or the focus timer: a tile of its own
+  // Tray › Show Claude Code sessions off: they never reach the island (no tiles, questions, chimes).
+  if (!prefs.sessions && !ambient && ev.session !== 'hands') return;
   if (!ambient) presence.note(ev);
   // While a session waits on you, its "needs your OK" stays up; other sessions' chatter doesn't replace it.
   const waits = ev.state === 'needs_attention';
@@ -518,13 +520,14 @@ function handle(ev: BuddyEvent) {
 }
 new EventSource('/stream').onmessage = (m) => { if (listen) handle(JSON.parse(m.data)); };
 // Desktop shell (electron/main.mjs) sets window.bobShell from the tray and calls shell().
-type ShellPrefs = { muted: boolean; demo: boolean; speak: boolean };
-const prefs: ShellPrefs = { muted: true, demo: false, speak: config.speak === true };
+type ShellPrefs = { muted: boolean; demo: boolean; speak: boolean; sessions: boolean };
+const prefs: ShellPrefs = { muted: true, demo: false, speak: config.speak === true, sessions: true };
 let demoTimer = 0;
 function shell() {
   const next = (window as unknown as { bobShell?: ShellPrefs }).bobShell;
   if (!next) return;
   Object.assign(prefs, next);
+  presence.sessionsOn = prefs.sessions;
   // Spoken replies on: get his voice loading now (~8 s), so the first answer isn't in the fallback voice.
   if (prefs.speak) fetch('/speak', { method: 'POST', body: JSON.stringify({ text: 'Hi.' }) }).catch(() => {});
   clearTimeout(demoTimer);
