@@ -76,10 +76,30 @@ function talk(how = 'talkKey') {
   win.webContents.executeJavaScript(`window.bob?.${how}?.()`).catch(() => {});
 }
 
+// Updates: no auto-install without a Developer ID, so Bob only says a newer release exists and links to it.
+const RELEASES = 'https://api.github.com/repos/Souravdey777/bob-the-notchling/releases/latest';
+let update = null;   // { version, url } when GitHub has a newer release
+const newer = (a, b) => {   // is version a newer than b? ("v0.1.0" vs "0.0.1")
+  const n = (v) => String(v).replace(/^v/, '').split('.').map((x) => parseInt(x) || 0);
+  const [x, y] = [n(a), n(b)];
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
+};
+async function checkUpdate() {
+  try {
+    const r = await (await fetch(RELEASES, { headers: { Accept: 'application/vnd.github+json' } })).json();
+    if (r.tag_name && newer(r.tag_name, app.getVersion())) {
+      update = { version: r.tag_name.replace(/^v/, ''), url: r.html_url };
+      buildMenu();
+    }
+  } catch {}   // offline: try again tomorrow
+}
+
 /** Tray menu and right-click menu: the same items. */
 function items() {
   const visible = win.isVisible();
   return [
+    ...(update ? [{ label: `Update available: v${update.version}…`, click: () => shell.openExternal(update.url) }, { type: 'separator' }] : []),
     { label: 'Listen hands-free (on/off)', accelerator: TALK, click: () => talk() },
     { label: 'Type to me', click: () => talk('openChat') },
     // macOS asks once ("Electron" would like to access the microphone); after a No, only Settings can change it.
@@ -106,7 +126,7 @@ function items() {
     { label: 'Open the test lab', click: () => shell.openExternal(`${URL}?lab`) },
     { type: 'separator' },
     { label: visible ? 'Hide (the tray icon brings him back)' : 'Show', click: () => { visible ? win.hide() : win.showInactive(); buildMenu(); } },
-    { label: 'Quit Bob', role: 'quit' },
+    { label: `Quit Bob (v${app.getVersion()})`, role: 'quit' },
   ];
 }
 function buildMenu() { tray.setContextMenu(Menu.buildFromTemplate(items())); }
@@ -147,6 +167,8 @@ app.whenReady().then(() => {
   createWindow();
   buildMenu();
   sendProvider();
+  checkUpdate();
+  setInterval(checkUpdate, 24 * 60 * 60 * 1000).unref();
   // Another app may own ⇧⌘Space already; macOS then refuses it without an error, so say so.
   if (!globalShortcut.register(TALK, () => talk())) console.warn(`[bob] ${TALK} is taken by another app; use the tray's Talk to me or click the island`);
   else console.log(`[bob] talk shortcut: ${TALK}`);
