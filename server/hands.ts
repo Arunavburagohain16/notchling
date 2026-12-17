@@ -283,18 +283,28 @@ let current: AbortController | undefined;
 export let stepsTaken = 0;
 let client: Anthropic | undefined;
 
-/** What happened so far. The model reads all of it; the risk check reads only the lines Bob wrote himself
- *  (his actions and your answers), never the model's own words, so its text can't talk the check out of asking. */
+/** What happened so far. The model reads all of it; the risk check reads only fixed lines Bob builds himself
+ *  (which tool, which element number, how many characters, your yes or no), never a string the model chose,
+ *  so its words can't talk the check out of asking. */
 export class History {
-  private lines: { text: string; bob: boolean }[] = [];
-  note(step: number, text: string) { this.lines.push({ text: `${step}. (${text.split('\n')[0].slice(0, 160)})`, bob: false }); }
-  did(step: number, text: string) { this.lines.push({ text: `${step}. ${text}`, bob: true }); }
+  private lines: { text: string; risk?: string }[] = [];
+  note(step: number, text: string) { this.lines.push({ text: `${step}. (${text.split('\n')[0].slice(0, 160)})` }); }
+  did(step: number, text: string, risk: string) { this.lines.push({ text: `${step}. ${text}`, risk: `${step}. ${risk}` }); }
   forModel(n = 15) { return this.lines.slice(-n).map((l) => l.text).join('\n'); }
-  forRisk(n = 5) { return this.lines.filter((l) => l.bob).slice(-n).map((l) => l.text).join('\n'); }
+  forRisk(n = 5) { return this.lines.flatMap((l) => (l.risk ? [l.risk] : [])).slice(-n).join('\n'); }
+}
+
+/** One action as a fixed line for the risk check: no text from the model. */
+export function riskLine(name: string, input: Record<string, any>, failed: boolean, allowed?: boolean): string {
+  const tool = /^[a-z_]{1,30}$/.test(name) ? name : 'an unknown tool';
+  if (tool === 'ask_user') return `asked the user to allow an action: ${allowed ? 'allowed' : 'said no'}`;
+  const el = Number.isInteger(input.element) ? ` #${input.element}` : '';
+  const chars = typeof input.text === 'string' && /^type/.test(tool) ? ` (${input.text.length} characters)` : '';
+  return `${tool}${el}${chars}: ${failed ? 'failed' : 'ok'}`;
 }
 
 export interface Outcome { state: 'done' | 'stopped' | 'refused'; notes: string[] }
-interface Did { line: string; failed: boolean; pixels: boolean; wantShot: boolean; zoom?: string }
+interface Did { line: string; risk: string; failed: boolean; pixels: boolean; wantShot: boolean; zoom?: string }
 /** What one step's actions need to know. `granted`: your Allow to his own question covers his next risky action. */
 export interface Ctx {
   scale: number; report: Report; signal: AbortSignal; task: string; app: string; history: History;
@@ -457,7 +467,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       if (!reply.content.some((b) => b.type === 'tool_use')) return { state: 'done', notes };
       }
 
-      for (const d of did) history.did(step, d.line);
+      for (const d of did) history.did(step, d.line, d.risk);
       console.log(`[bob] hands step ${step} did: ${did.map((d) => d.line).join(' | ').slice(0, 300)}`);
       zoom = did.find((d) => d.zoom)?.zoom;
       needShot = did.some((d) => d.failed || d.pixels || d.wantShot);
@@ -467,7 +477,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       fails = did.some((d) => d.failed) ? fails + 1 : 0;
       if ((fails >= 2 || same >= 2) && model !== STRONG) {
         model = STRONG;   // stalled: hand over, with a fresh look
-        history.did(step, '(switched to a stronger model)');
+        history.did(step, '(switched to a stronger model)', 'switched to a stronger model');
         fails = same = 0;
         needShot = true;
       } else if (same >= 3) return { state: 'stopped', notes: [...notes, 'I was going in circles, so I stopped.'] };
@@ -498,7 +508,7 @@ async function perform(calls: { id: string; name: string; input: unknown }[], ct
   for (const c of calls) {
     if (signal.aborted) throw new Error('stopped');
     const input = c.input as Record<string, any>;
-    const did: Did = { line: '', failed: false, pixels: false, wantShot: false };
+    const did: Did = { line: '', risk: '', failed: false, pixels: false, wantShot: false };
     const label = `${c.name} ${JSON.stringify(input)}`;
     report({ session: 'hands', work: { task: ctx.task, step: ctx.step, doing: doing(c.name, input, elements) } });
     try {
@@ -508,6 +518,7 @@ async function perform(calls: { id: string; name: string; input: unknown }[], ct
         case 'ask_user': {
           const ok = await ask(input.question, report, signal);
           ctx.granted.n = ok ? 1 : 0;
+          did.risk = riskLine(c.name, input, false, ok);
           report({ session: 'hands', state: 'thinking', bubble: ok ? 'thanks, going ahead' : 'ok, not doing that' });
           did.line = `asked "${input.question}": ${ok ? 'the user allowed it' : 'the user said no, do not do it'}`;
           break;
@@ -550,6 +561,7 @@ async function perform(calls: { id: string; name: string; input: unknown }[], ct
       did.failed = true;
       did.line = `${label}: failed (${e instanceof Error ? e.message : e})`;
     }
+    did.risk ||= riskLine(c.name, input, did.failed);
     out.push(did);
     if (did.failed) break;
   }
