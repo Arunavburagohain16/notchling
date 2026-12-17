@@ -262,7 +262,9 @@ if (desktop) {
   let over = false;
   const check = (x: number, y: number) => {
     const inside = (r: DOMRect) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-    const now = inside(island.getBoundingClientRect()) || (!card.hidden && inside(card.getBoundingClientRect()));
+    // The tiles row is 440px wide even with one tile: only the tiles themselves catch the pointer.
+    const now = inside(island.getBoundingClientRect())
+      || (!card.hidden && [...card.children].some((t) => inside(t.getBoundingClientRect())));
     if (now !== over) desktop.hover((over = now));
   };
   addEventListener('pointermove', (e) => check(e.clientX, e.clientY));
