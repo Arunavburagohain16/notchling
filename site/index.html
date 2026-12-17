@@ -6,6 +6,14 @@
 <title>Bob the Notchling · a helper who lives in your Mac's notch</title>
 <meta name="description" content="Bob lives in your Mac's notch. He watches your Claude Code sessions, does things on your Mac while you watch, and types what you say wherever your cursor is.">
 <link rel="icon" href="media/icon.webp">
+<!-- Google Analytics: the same property as souravdey.space; filter by hostname notchling.souravdey.space -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-BJ96LSKFFB"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-BJ96LSKFFB');
+</script>
 <meta property="og:title" content="Bob the Notchling">
 <meta property="og:description" content="A small furry helper who lives in your Mac's notch.">
 <meta property="og:image" content="https://notchling.souravdey.space/media/og.jpg">
@@ -433,9 +441,16 @@
     if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
   }), { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
   document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+  // Analytics events: downloads, film plays, the Claude Code command copied.
+  const track = (name, params) => { if (window.gtag) gtag('event', name, params); };
+  document.querySelectorAll('a.dmg').forEach(a => a.addEventListener('click', () => {
+    if (a.href.endsWith('.dmg')) track('download_dmg', { version: '0.0.1', link_text: a.textContent.trim() });
+  }));
   // Copy the Claude Code command.
   document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
-    await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);
+    track('copy_claude_code_command');
+    try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); }
+    catch { getSelection().selectAllChildren(document.getElementById(b.dataset.copy)); b.textContent = 'Press ⌘C'; return; }   // clipboard refused: select it instead
     b.textContent = 'Copied'; b.classList.add('done');
     setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1600);
   }));
@@ -447,7 +462,7 @@
   const player = document.getElementById('player'), film = document.getElementById('film-video');
   player.addEventListener('click', () => {
     if (player.classList.contains('playing')) return;
-    player.classList.add('playing'); film.controls = true; film.play();
+    player.classList.add('playing'); film.controls = true; film.play(); track('play_film');
   });
   film.addEventListener('ended', () => { player.classList.remove('playing'); film.controls = false; film.load(); });
 </script>
