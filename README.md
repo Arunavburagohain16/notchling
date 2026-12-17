@@ -11,12 +11,12 @@
 </p>
 
 <p align="center"><b>An open-source alternative to OpenAI's Skydive</b> that lives in your notch and runs on the model you choose, including one on your Mac.<br>
-  <a href="https://notchling.souravdey.space">notchling.souravdey.space</a> · <a href="https://github.com/Souravdey777/bob-the-notchling/releases/latest">Download for Mac</a></p>
+  <a href="https://notchling.souravdey.space">notchling.souravdey.space</a> · <a href="https://github.com/Souravdey777/bob-the-notchling/releases/latest">Download for Mac</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 <p align="center"><b>macOS only</b> (Apple Silicon recommended) · bring your own Anthropic API key · MIT</p>
 
 <p align="center">
-  <img src="docs/images/idle.webp" width="880" alt="Bob at rest in the notch, with the hint: Click to talk · ⇧⌘Space to speak">
+  <img src="docs/images/island.webp" width="880" alt="Bob's island in a MacBook notch, looping: hovering shows three Claude Code session tiles, then he texts Jev step by step in Contacts and Messages with a Stop button, asks Allow or Cancel before sending, and says Done">
 </p>
 
 - **Your Claude Code sessions, at a glance.** He reacts as each session reads, edits, runs and finishes. Only a question breaks through; hover the island for one card per session, named by what you asked it, with the ones that finished while you weren't looking kept until you open them. PR ready, tests or a deploy failing, a meeting about to start and your focus timer get cards too.
@@ -170,6 +170,7 @@ If a Bob server is already running, `npm run dev` just opens the window against 
 | `npm run server` | server only; open http://127.0.0.1:4848 in a browser |
 | `npm run demo` | cycles every state every 3 s (for recordings) |
 | `npx electron scripts/readme-shots/main.cjs` | re-captures the README pictures in `docs/images` from the running app |
+| `npx electron scripts/site-video/record.cjs` | records `site/media/hero.mp4`; the animated `docs/images/island.webp` at the top is made from it (24 fps, 1760 px wide, `img2webp -lossy -q 85`) |
 | `npm run fire -- <state or HookEvent>` | sends one fake hook payload, e.g. `npm run fire -- Stop` |
 | `npm test` | Vitest: event mapping, redaction, the animation queue, the settings merge |
 | `D` | debug overlay: last 10 events, current state, FPS |
@@ -180,6 +181,10 @@ If a Bob server is already running, `npm run dev` just opens the window against 
 ## The model
 
 `config.json` points at the GLB (`"model": "assets/mascot.glb"`), a rigged model made from the concept art in `assets/concept/`. `"anims": "mascot"` gives him moves made for a round body; `"frame"` sets how the island's camera frames his face. Meshy and Mixamo rigs both work: bones are matched by name and missing ones are skipped, so you can swap in your own character with `?model=path.glb`.
+
+## Contributing
+
+Bug fixes, tests, new moods and docs are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers running Bob from source, where things live and how to send a pull request; issues labelled [good first issue](https://github.com/Souravdey777/notchling/labels/good%20first%20issue) are a good place to start.
 
 ## Licence
 
