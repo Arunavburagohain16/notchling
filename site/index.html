@@ -6,6 +6,11 @@
 <title>Bob the Notchling · a helper who lives in your Mac's notch</title>
 <meta name="description" content="Bob lives in your Mac's notch. He watches your Claude Code sessions, does things on your Mac while you watch, and types what you say wherever your cursor is.">
 <link rel="icon" href="media/icon.webp">
+<meta property="og:title" content="Bob the Notchling">
+<meta property="og:description" content="A small furry helper who lives in your Mac's notch.">
+<meta property="og:image" content="https://notchling.souravdey.space/media/og.jpg">
+<meta property="og:url" content="https://notchling.souravdey.space/">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root { --ink: #1d1d1f; --mute: #6e6e73; --line: #e5e5ea; --soft: #f5f5f7; --blue: #0071e3; --green: #1f9d55; --red: #c9372c; }
   * { box-sizing: border-box; }
@@ -36,6 +41,7 @@
   .small { font-size: 13px; color: var(--mute); }
   .film { margin: 48px auto 0; max-width: 1200px; padding: 0 12px; }
   .film video { display: block; width: 100%; height: auto; aspect-ratio: 2280 / 900; }
+  @media (max-width: 640px) { .film { padding: 0; } .film video { aspect-ratio: 3 / 2; object-fit: cover; } }   /* phones: crop the empty sides so the island reads */
 
   section { padding: 96px 0; }
   section.gray { background: var(--soft); }
@@ -152,6 +158,7 @@
     background: rgba(255,255,255,.18); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); display: grid; place-items: center;
     transition: transform .35s cubic-bezier(.32,.72,0,1), background .25s, opacity .3s; }
   .play svg { width: 34px; height: 34px; fill: #fff; margin-left: 4px; }
+  @media (max-width: 640px) { .play { width: 56px; height: 56px; margin: 0; left: 16px; top: auto; bottom: 14px; } .play svg { width: 24px; height: 24px; } }
   .play::after { content: ""; position: absolute; inset: 0; border-radius: 50%; animation: ring 2.4s ease-out infinite; }
   .player:hover .play { transform: scale(1.08); background: rgba(255,255,255,.28); }
   .play:active { transform: scale(.94) !important; }
@@ -224,8 +231,8 @@
   <div class="film">
     <video autoplay muted loop playsinline preload="auto" poster="media/hero-poster.webp"
       aria-label="Bob's island in the notch: Claude Code session tiles on hover, then he texts Jev for you in Messages, asks before sending, and says done">
-      <source src="media/hero.webm" type="video/webm">
       <source src="media/hero.mp4" type="video/mp4">
+      <source src="media/hero.webm" type="video/webm">
     </video>
   </div>
 </header>
@@ -408,6 +415,13 @@
   // Reduced motion: show the poster, play only when asked.
   const v = document.querySelector('.film video');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); v.controls = true; }
+  else {
+    // Phones: start it ourselves (muted, inline), and if the browser still says no, on the first touch or scroll.
+    v.muted = true; v.defaultMuted = true; v.setAttribute('muted', '');
+    const go = () => v.play().catch(() => {});
+    v.play().catch(() => ['touchstart', 'scroll', 'click'].forEach(t => addEventListener(t, go, { once: true, passive: true })));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
+  }
 
   // Nav shadow once the page scrolls.
   const nav = document.querySelector('nav');
