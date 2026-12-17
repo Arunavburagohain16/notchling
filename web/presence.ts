@@ -71,7 +71,7 @@ export class Presence {
       down = undefined;
     });
     // Hovering the island or the tiles under it keeps them up; a short grace lets the pointer cross the gap.
-    try { for (const [id, s] of JSON.parse(localStorage.getItem(SAVED) ?? '[]')) this.sessions.set(id, s); } catch { /* none saved */ }
+    try { for (const [id, s] of JSON.parse(localStorage.getItem(SAVED) ?? '[]')) this.sessions.set(id, id === 'hands' ? { ...s, unseen: false } : s); } catch { /* none saved */ }
     for (const el of [hover, card]) {
       el.addEventListener('pointerenter', () => { clearTimeout(this.leaveTimer); this.hovering = true; this.render(); });
       el.addEventListener('pointerleave', () => {
@@ -99,7 +99,8 @@ export class Presence {
       s.state = ev.state;
       s.confirm = !!ev.confirm;
       // Finished: waits for you to look. Any new prompt means you're back in it.
-      s.unseen = ev.state === 'done' || ev.state === 'failed_turn' ? true : ev.state === 'listening' ? false : s.unseen;
+      // His own hands' tasks you watched happen: their card leaves 10 min after, like a session you've opened.
+      s.unseen = id === 'hands' ? false : ev.state === 'done' || ev.state === 'failed_turn' ? true : ev.state === 'listening' ? false : s.unseen;
       this.sessions.delete(id); this.sessions.set(id, s);     // most recent last
       if (this.sessions.size > 16) this.sessions.delete(this.sessions.keys().next().value!);
       this.latest = id;
