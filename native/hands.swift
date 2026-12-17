@@ -287,8 +287,15 @@ func target() -> [String: Any] {
   return ["app": "none", "pid": 0]
 }
 
-/// Visible controls and labels of the front window, then of the other windows on screen (side by side,
-/// behind), each tagged with its window. The front window gets most of the room.
+/// Password managers and Keychain Access: their lists are never read.
+/// ponytail: a name match; add bundle IDs if a manager slips past it.
+func secretApp(_ app: NSRunningApplication?) -> Bool {
+  let id = "\(app?.localizedName ?? "") \(app?.bundleIdentifier ?? "")".lowercased()
+  return ["password", "keychain", "bitwarden", "lastpass", "dashlane", "keeper", "enpass", "keepass"].contains { id.contains($0) }
+}
+
+/// Visible controls and labels of the task app's front window, then of its other windows (side by side,
+/// behind), each tagged with its window. The front window gets most of the room. Secure fields are left out.
 func readElements(limit: Int) -> [String: Any] {
   elements = []
   guard targetPid != 0 else { return ["elements": [], "windows": []] }
@@ -310,15 +317,11 @@ func readElements(limit: Int) -> [String: Any] {
       (value(w, kAXMinimizedAttribute) as? Bool) != true && (frame(w).map { $0.intersects(screen) && $0.width > 40 } ?? false)
     }
   }
-  var pids: [pid_t] = [targetPid]
-  let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-  for w in onScreen where (w[kCGWindowLayer as String] as? Int) == 0 {
-    if let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != me, !pids.contains(pid) { pids.append(pid) }
-  }
-  for pid in pids.prefix(5) {
-    let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "?"
-    for w in windowsOf(pid).prefix(pid == targetPid ? 3 : 2) where roots.count < 6 { roots.append((w, name)) }
-  }
+  // Only the task's app: other apps' windows never leave the Mac, and nothing at all from a password manager.
+  let app = NSRunningApplication(processIdentifier: targetPid)
+  let name = app?.localizedName ?? "?"
+  if secretApp(app) || targetPid == me { return ["elements": [], "windows": []] }
+  for w in windowsOf(targetPid).prefix(4) { roots.append((w, name)) }
   var out: [[String: Any]] = []
   var windows: [[String: Any]] = []
   for (i, (root, appName)) in roots.enumerated() {
@@ -330,6 +333,7 @@ func readElements(limit: Int) -> [String: Any] {
     while let e = stack.popLast(), count < cap, visited < 4000 {
       visited += 1
       let role = text(e, kAXRoleAttribute) ?? ""
+      if text(e, kAXSubroleAttribute) == "AXSecureTextField" { continue }   // password fields: not listed, not walked
       if let f = frame(e), f.width >= 4, f.height >= 4, f.intersects(screen) {
         let name = text(e, kAXTitleAttribute) ?? text(e, kAXDescriptionAttribute) ?? text(e, kAXPlaceholderValueAttribute)
         let val = text(e, kAXValueAttribute)

@@ -211,7 +211,7 @@ export const PLAIN_TOOLS = asTools([
 export const SYSTEM = `You are the hands of Bob, the user's desktop buddy, working on the user's own Mac (macOS, a real computer, not a sandbox). Do the task you are given and nothing more.
 Each message shows one step: the task, your plan, what you did so far, the windows on screen and their elements (the accessibility list, grouped by window, front window first: #id, role, name, value, and centre as x,y in screenshot pixels) and usually a screenshot. Choose the next actions; they run in order, and you then get a fresh view.
 - On your first step, work out the whole task before acting: start your reply with "Plan:" and the steps, one short line each, numbered. On later steps, start with which plan step you're on ("Step 2: …"); if the screen shows the plan won't work, write a new "Plan:".
-- Windows beside or behind the front one are listed too. press_element and type_into work on them directly; to click one by pixel or type into it with keys, open it first by pressing its window or clicking a visible part of it.
+- The app's other windows (beside or behind the front one) are listed too. press_element and type_into work on them directly, but the user is asked first; to click one by pixel or type into it with keys, open it first by pressing its window or clicking a visible part of it.
 - Prefer press_element and type_into: they're exact and don't move the user's pointer. Use open to start apps and web pages. Prefer keyboard shortcuts (super is the Command key). Click by pixel only when what you need isn't in the list.
 - When there is no screenshot and you need to see the screen, call screenshot and continue next step.
 - Right before anything consequential, call ask_user and wait for the answer: sending or posting anything, submitting a form, deleting or overwriting, buying or paying, accepting terms or permission prompts, changing settings, or entering personal data. If the answer is no, stop.
@@ -220,7 +220,7 @@ Each message shows one step: the task, your plan, what you did so far, the windo
 - Once the task is done, stop: don't reopen, recheck or undo what you just did. To close an app, use quit_app.
 - Apart from the plan, write at most one short sentence per step; it appears in a small status line. When the task is done or you can't go on, call no tools and reply with what happened in one sentence. If the task asked for information (a step in a list of directions, a price, a time), reply with the answer itself, in full, read from the elements or the screenshot.`;
 
-interface Win { app: string; title: string; front: boolean }
+export interface Win { app: string; title: string; front: boolean }
 interface Element { id: number; win?: number; role: string; subrole?: string; name?: string; value?: string; x: number; y: number; w: number; h: number }
 
 /** The element list as the model reads it: one line each, centre in screenshot pixels. */
@@ -283,12 +283,32 @@ let current: AbortController | undefined;
 export let stepsTaken = 0;
 let client: Anthropic | undefined;
 
+/** What happened so far. The model reads all of it; the risk check reads only fixed lines Bob builds himself
+ *  (which tool, which element number, how many characters, your yes or no), never a string the model chose,
+ *  so its words can't talk the check out of asking. */
+export class History {
+  private lines: { text: string; risk?: string }[] = [];
+  note(step: number, text: string) { this.lines.push({ text: `${step}. (${text.split('\n')[0].slice(0, 160)})` }); }
+  did(step: number, text: string, risk: string) { this.lines.push({ text: `${step}. ${text}`, risk: `${step}. ${risk}` }); }
+  forModel(n = 15) { return this.lines.slice(-n).map((l) => l.text).join('\n'); }
+  forRisk(n = 5) { return this.lines.flatMap((l) => (l.risk ? [l.risk] : [])).slice(-n).join('\n'); }
+}
+
+/** One action as a fixed line for the risk check: no text from the model. */
+export function riskLine(name: string, input: Record<string, any>, failed: boolean, allowed?: boolean): string {
+  const tool = /^[a-z_]{1,30}$/.test(name) ? name : 'an unknown tool';
+  if (tool === 'ask_user') return `asked the user to allow an action: ${allowed ? 'allowed' : 'said no'}`;
+  const el = Number.isInteger(input.element) ? ` #${input.element}` : '';
+  const chars = typeof input.text === 'string' && /^type/.test(tool) ? ` (${input.text.length} characters)` : '';
+  return `${tool}${el}${chars}: ${failed ? 'failed' : 'ok'}`;
+}
+
 export interface Outcome { state: 'done' | 'stopped' | 'refused'; notes: string[] }
-interface Did { line: string; failed: boolean; pixels: boolean; wantShot: boolean; zoom?: string }
+interface Did { line: string; risk: string; failed: boolean; pixels: boolean; wantShot: boolean; zoom?: string }
 /** What one step's actions need to know. `granted`: your Allow to his own question covers his next risky action. */
-interface Ctx {
-  scale: number; report: Report; signal: AbortSignal; task: string; app: string; log: string[];
-  elements: Element[]; granted: { n: number }; step: number;
+export interface Ctx {
+  scale: number; report: Report; signal: AbortSignal; task: string; app: string; history: History;
+  elements: Element[]; windows: Win[]; granted: { n: number }; step: number;
 }
 
 /** A fresh helper: macOS applies a newly allowed permission only to processes started after it, so a helper
@@ -377,7 +397,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
 
     if (quick) {
       const did = await perform([{ id: 'instant', name: quick.name, input: quick.input }],
-        { scale, report, signal: ac.signal, task, app: 'the front app', log: [], elements: [], granted: { n: 0 }, step: 1 });
+        { scale, report, signal: ac.signal, task, app: 'the front app', history: new History(), elements: [], windows: [], granted: { n: 0 }, step: 1 });
       if (did[0].failed) throw new HandsError(did[0].line);
       return { state: 'done', notes: ['Done.'] };
     }
@@ -386,7 +406,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
     const claude = provider() === 'claude';
     if (claude) client ??= new Anthropic();
     const STRONG = (provider() === 'claude' && process.env.BOB_HANDS_MODEL) || models().strong;   // the fast model lost its way on multi-step tasks
-    const log: string[] = [];
+    const history = new History();
     const granted = { n: 0 };
     let plan = '';
     let model = STRONG, needShot = true, zoom: string | undefined, fails = 0, same = 0, last = '';
@@ -400,7 +420,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       const content: Anthropic.ContentBlockParam[] = [{ type: 'text', text: [
         `Task: ${task}`,
         `Your plan:\n${plan || '(none yet: make one this step)'}`,
-        `Done so far:\n${log.slice(-15).join('\n') || '(nothing yet)'}`,
+        `Done so far:\n${history.forModel() || '(nothing yet)'}`,
         `Front app: ${front.app}. Screen: ${Math.round(info.width / scale)}x${Math.round(info.height / scale)} pixels.`,
         `Windows and their elements:\n${table(elements, scale, windows)}`,
         needShot ? 'Screenshot:' : 'No screenshot this step.',
@@ -411,11 +431,11 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       // His plan stays with him from step to step; only the line after it shows in the status.
       function keepPlan(text: string): string {
         const m = /^Plan:\s*([\s\S]*?)(?:\n\s*\n([\s\S]*))?$/i.exec(text);
-        if (!m) { log.push(`${step}. (${text.split('\n')[0].slice(0, 160)})`); return text; }
+        if (!m) { history.note(step, text); return text; }
         plan = m[1].trim();
         return (m[2] ?? '').trim();
       }
-      const ctx: Ctx = { scale, report, signal: ac.signal, task, app: front.app, log, elements, granted, step };
+      const ctx: Ctx = { scale, report, signal: ac.signal, task, app: front.app, history, elements, windows, granted, step };
       const did: Did[] = [];
       if (!claude) {   // Gemini or the local model: one reply, then its actions in order
         const r = await complete({ model, system: SYSTEM, messages: [{ role: 'user', content: asParts(content) }], tools: PLAIN_TOOLS, maxTokens: 2048, signal: ac.signal });
@@ -447,7 +467,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       if (!reply.content.some((b) => b.type === 'tool_use')) return { state: 'done', notes };
       }
 
-      log.push(...did.map((d) => `${step}. ${d.line}`));
+      for (const d of did) history.did(step, d.line, d.risk);
       console.log(`[bob] hands step ${step} did: ${did.map((d) => d.line).join(' | ').slice(0, 300)}`);
       zoom = did.find((d) => d.zoom)?.zoom;
       needShot = did.some((d) => d.failed || d.pixels || d.wantShot);
@@ -457,7 +477,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       fails = did.some((d) => d.failed) ? fails + 1 : 0;
       if ((fails >= 2 || same >= 2) && model !== STRONG) {
         model = STRONG;   // stalled: hand over, with a fresh look
-        log.push(`${step}. (switched to a stronger model)`);
+        history.did(step, '(switched to a stronger model)', 'switched to a stronger model');
         fails = same = 0;
         needShot = true;
       } else if (same >= 3) return { state: 'stopped', notes: [...notes, 'I was going in circles, so I stopped.'] };
@@ -488,7 +508,7 @@ async function perform(calls: { id: string; name: string; input: unknown }[], ct
   for (const c of calls) {
     if (signal.aborted) throw new Error('stopped');
     const input = c.input as Record<string, any>;
-    const did: Did = { line: '', failed: false, pixels: false, wantShot: false };
+    const did: Did = { line: '', risk: '', failed: false, pixels: false, wantShot: false };
     const label = `${c.name} ${JSON.stringify(input)}`;
     report({ session: 'hands', work: { task: ctx.task, step: ctx.step, doing: doing(c.name, input, elements) } });
     try {
@@ -498,6 +518,7 @@ async function perform(calls: { id: string; name: string; input: unknown }[], ct
         case 'ask_user': {
           const ok = await ask(input.question, report, signal);
           ctx.granted.n = ok ? 1 : 0;
+          did.risk = riskLine(c.name, input, false, ok);
           report({ session: 'hands', state: 'thinking', bubble: ok ? 'thanks, going ahead' : 'ok, not doing that' });
           did.line = `asked "${input.question}": ${ok ? 'the user allowed it' : 'the user said no, do not do it'}`;
           break;
@@ -540,6 +561,7 @@ async function perform(calls: { id: string; name: string; input: unknown }[], ct
       did.failed = true;
       did.line = `${label}: failed (${e instanceof Error ? e.message : e})`;
     }
+    did.risk ||= riskLine(c.name, input, did.failed);
     out.push(did);
     if (did.failed) break;
   }
@@ -570,10 +592,14 @@ export function doing(name: string, input: Record<string, any>, elements: Elemen
 }
 
 /** The risk check (server/risk.ts) for one action. Returns why it must not run, or nothing to go ahead. */
-async function gate(name: string, input: Record<string, any>, ctx: Ctx): Promise<string | undefined> {
+export async function gate(name: string, input: Record<string, any>, ctx: Ctx): Promise<string | undefined> {
   let target: Target | undefined;
+  // press_element and type_into can reach a window behind the front one: name it, and always ask first.
+  const el = name === 'press_element' || name === 'type_into' ? ctx.elements[input.element - 1] : undefined;
+  const win = el && ctx.windows[el.win ?? 0];
+  const behind = win && !win.front ? `${win.app}${win.title ? ` · "${win.title}"` : ''}` : undefined;
   try {
-    if (name === 'press_element' || name === 'type_into') target = ctx.elements[input.element - 1];
+    if (el) target = el;
     else if (CLICKS.includes(name)) {
       const at = input.coordinate ? [input.coordinate[0] * ctx.scale, input.coordinate[1] * ctx.scale]
         : await act<{ x: number; y: number }>('cursor').then((p) => [p.x, p.y]);
@@ -584,15 +610,20 @@ async function gate(name: string, input: Record<string, any>, ctx: Ctx): Promise
   let verdict = check(name, input, target);
   if ('decide' in verdict) {
     const context = `Task: ${ctx.task}
-Front app: ${ctx.app}
+Front app: ${ctx.app}${behind ? `\nThis acts on a window that is not in front: ${behind}` : ''}
 Recent actions:
-${ctx.log.slice(-5).join('\n') || '(none)'}`;
+${ctx.history.forRisk() || '(none)'}`;
     const d = await decide(() => (client ??= new Anthropic()), verdict.decide, context, ctx.signal);
     verdict = d.consequential ? { ask: d.question } : { allow: true };
   }
   if ('refuse' in verdict) {
     ctx.report({ session: 'hands', state: 'thinking', bubble: verdict.refuse });
     return verdict.refuse;
+  }
+  if (behind) {   // his own ask_user can't stand in for this one: it may not have named the window
+    const what = doing(name, input, ctx.elements).replace(/^\w/, (c) => c.toLowerCase());
+    verdict = { ask: `${'ask' in verdict ? `${verdict.ask} ` : ''}In ${behind}, behind the front window: ${what}?` };
+    ctx.granted.n = 0;
   }
   if ('ask' in verdict) {
     if (ctx.granted.n > 0) { ctx.granted.n--; return; }   // you just allowed this when he asked himself
