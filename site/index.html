@@ -193,6 +193,8 @@
     transition: transform .35s cubic-bezier(.32,.72,0,1), background .25s, opacity .3s; }
   .play svg { width: 36px; height: 36px; fill: #1d1d1f; stroke: #1d1d1f; stroke-width: 2.4; stroke-linejoin: round; }
   @media (max-width: 640px) { .play { width: 56px; height: 56px; margin: 0; left: 16px; top: auto; bottom: 14px; } .play svg { width: 28px; height: 28px; } }
+  .play::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(232,232,237,.7); animation: ring 2.4s cubic-bezier(.2,.7,.2,1) infinite; pointer-events: none; }
+  @keyframes ring { 0% { transform: scale(1); opacity: .9; } 70%, 100% { transform: scale(1.45); opacity: 0; } }   /* a ring that leaves the edge, so the circle itself stays crisp */
   .player:hover .play { transform: scale(1.06); background: rgba(245,245,247,.9); }
   .play:active { transform: scale(.94) !important; }
   .length { position: absolute; right: 18px; bottom: 16px; font: 600 13px/1 -apple-system, sans-serif; color: #fff; background: rgba(0,0,0,.5); padding: 6px 9px; border-radius: 8px; transition: opacity .3s; }
