@@ -85,6 +85,59 @@
   footer { border-top: 1px solid var(--line); padding: 28px 0 48px; font-size: 13px; color: var(--mute); }
   footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; }
   footer .wrap span:first-child { margin-right: auto; }
+
+  /* ---- film ---- */
+  .film-section { background: #000; color: #f5f5f7; padding: 96px 0 104px; }
+  .film-section .sub { color: #a1a1a6; }
+  .player { position: relative; border-radius: 22px; overflow: hidden; background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.08); aspect-ratio: 16 / 9; cursor: pointer; }
+  .player video { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .play { position: absolute; left: 50%; top: 50%; width: 88px; height: 88px; margin: -44px 0 0 -44px; border: 0; border-radius: 50%; cursor: pointer;
+    background: rgba(255,255,255,.18); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); display: grid; place-items: center;
+    transition: transform .35s cubic-bezier(.32,.72,0,1), background .25s, opacity .3s; }
+  .play svg { width: 34px; height: 34px; fill: #fff; margin-left: 4px; }
+  .play::after { content: ""; position: absolute; inset: 0; border-radius: 50%; animation: ring 2.4s ease-out infinite; }
+  .player:hover .play { transform: scale(1.08); background: rgba(255,255,255,.28); }
+  .play:active { transform: scale(.94) !important; }
+  .length { position: absolute; right: 18px; bottom: 16px; font: 600 13px/1 -apple-system, sans-serif; color: #fff; background: rgba(0,0,0,.5); padding: 6px 9px; border-radius: 8px; transition: opacity .3s; }
+  .player.playing { cursor: default; }
+  .player.playing .play, .player.playing .length { opacity: 0; pointer-events: none; }
+  @keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.35); } 100% { box-shadow: 0 0 0 22px rgba(255,255,255,0); } }
+
+  /* ---- micro animations ---- */
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1), box-shadow .35s; transition-delay: var(--d, 0s); }
+  .reveal.in { opacity: 1; transform: none; }
+  .hero .icon { animation: float 5s ease-in-out infinite; cursor: pointer; }
+  .hero .icon.wave, .download .icon.wave { animation: wave .9s cubic-bezier(.32,.72,0,1); }
+  @keyframes float { 50% { transform: translateY(-8px); } }
+  @keyframes wave { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-14deg) scale(1.1); } 40% { transform: rotate(12deg) scale(1.1); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(5deg); } }
+  h1 .line { display: inline-block; opacity: 0; transform: translateY(.4em); animation: rise .9s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: var(--d); }
+  .hero .lede, .hero .buttons, .hero .small { opacity: 0; transform: translateY(12px); animation: rise .9s cubic-bezier(.2,.7,.2,1) forwards; }
+  .hero .lede { animation-delay: .35s; } .hero .buttons { animation-delay: .5s; } .hero .small { animation-delay: .6s; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+  .film { opacity: 0; transform: translateY(40px) scale(.98); animation: rise 1.1s cubic-bezier(.2,.7,.2,1) .55s forwards; }
+  .btn, nav .cta { transition: transform .25s cubic-bezier(.32,.72,0,1), background .2s, box-shadow .25s; }
+  .btn.primary:hover, nav .cta:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(0,113,227,.3); }
+  .btn:active, nav .cta:active { transform: scale(.96); }
+  .btn.ghost span { display: inline-block; transition: transform .25s; } .btn.ghost:hover span { transform: translateX(4px); }
+  .btn.primary.shine { position: relative; overflow: hidden; }
+  .btn.primary.shine::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent); animation: shine 4.5s ease-in-out 1.5s infinite; }
+  @keyframes shine { 0%, 70% { left: -60%; } 100% { left: 130%; } }
+  nav { transition: box-shadow .3s; } nav.scrolled { box-shadow: 0 1px 12px rgba(0,0,0,.06); }
+  .features .card.in:hover, .steps .card.in:hover { transform: translateY(-4px); box-shadow: 0 16px 40px rgba(0,0,0,.08); transition-delay: 0s; }
+  .card .k { box-shadow: 0 2px 0 rgba(0,0,0,.12); }
+  .card:hover .k { animation: press 1.6s ease-in-out infinite; }
+  .card:hover .k ~ .k { animation-delay: .2s; }
+  @keyframes press { 0%, 60%, 100% { transform: none; box-shadow: 0 2px 0 rgba(0,0,0,.12); } 70%, 85% { transform: translateY(2px); box-shadow: 0 0 0 rgba(0,0,0,.12); } }
+  .show img { transition: transform .6s cubic-bezier(.2,.7,.2,1); } .show:hover img { transform: scale(1.02); }
+  .lists li { transition: padding-left .25s; } .lists li:hover { padding-left: 34px; }
+  .lists li::before { transition: transform .4s cubic-bezier(.32,.72,0,1); transform: scale(0); }
+  .lists .in li::before { transform: scale(1); transition-delay: calc(var(--i) * 60ms + .2s); }
+  .download .icon { cursor: pointer; transition: transform .5s cubic-bezier(.32,.72,0,1); } .download .icon:hover { transform: translateY(-6px) rotate(6deg); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .reveal, h1 .line, .hero .lede, .hero .buttons, .hero .small, .film { opacity: 1 !important; transform: none !important; }
+    .lists li::before { transform: none; }
+  }
 </style>
 </head>
 <body>
@@ -92,6 +145,7 @@
 <nav>
   <div class="wrap">
     <a class="brand" href="#"><img src="media/icon.webp" alt="">Bob the Notchling</a>
+    <span class="links"><a href="#film">Film</a></span>
     <span class="links"><a href="#features">Features</a></span>
     <span class="links"><a href="#support">What works</a></span>
     <a class="cta dmg" href="#download">Download</a>
@@ -101,11 +155,11 @@
 <header class="hero">
   <div class="wrap">
     <img class="icon" src="media/icon.webp" width="96" height="96" alt="Bob the Notchling app icon">
-    <h1>Meet Bob.<br>He lives in your notch.</h1>
+    <h1><span class="line" style="--d:.05s">Meet Bob.</span><br><span class="line" style="--d:.18s">He lives in your notch.</span></h1>
     <p class="lede">A small furry helper for your Mac. He watches your Claude Code sessions, does things on your Mac while you watch, and types what you say wherever your cursor is.</p>
     <div class="buttons">
-      <a class="btn primary dmg" href="#download">Download for Mac</a>
-      <a class="btn ghost" href="#features">See what he does ›</a>
+      <a class="btn primary dmg shine" href="#download">Download for Mac</a>
+      <a class="btn ghost" href="#film">Watch the film <span>›</span></a>
     </div>
     <p class="small">Free · macOS on Apple silicon · bring your own model</p>
   </div>
@@ -118,28 +172,44 @@
   </div>
 </header>
 
+<section id="film" class="film-section">
+  <div class="wrap">
+    <h2 class="reveal">Watch Bob work.</h2>
+    <p class="sub reveal">Ninety seconds: talking, dictating, and doing things across your apps.</p>
+    <div class="player reveal" id="player">
+      <video id="film-video" preload="none" playsinline poster="media/film-poster.webp" aria-label="Bob the Notchling launch film">
+        <source src="media/film.mp4" type="video/mp4">
+      </video>
+      <button class="play" id="play" aria-label="Play the film with sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+      </button>
+      <span class="length">1:36</span>
+    </div>
+  </div>
+</section>
+
 <section id="features">
   <div class="wrap">
-    <h2>Small. Quiet. Surprisingly handy.</h2>
-    <p class="sub">Bob stays out of the way in the black island around your notch, and speaks up only when something needs you.</p>
+    <h2 class="reveal">Small. Quiet. Surprisingly handy.</h2>
+    <p class="sub reveal">Bob stays out of the way in the black island around your notch, and speaks up only when something needs you.</p>
     <div class="features">
-      <div class="card"><h3>Your Claude Code sessions</h3><p>He reacts as each session reads, edits, runs and finishes. Hover the island for one tile per session, with PRs, failing builds and meetings too. Only a question breaks through.</p></div>
-      <div class="card"><h3>Hands on your Mac</h3><p>Ask him to do something and he does it while you watch, with his own cursor, step by step on the island, with a Stop button.</p></div>
-      <div class="card"><h3>Asks before it matters</h3><p>Sending, deleting, paying, accepting or installing? He asks first: <span class="k">↩</span> allows, <span class="k">esc</span> cancels. The check is in code, not left to the model.</p></div>
-      <div class="card"><h3>Talk to him</h3><p>Press <span class="k">⇧⌘Space</span> and just talk. He listens, answers in a box above his head, and keeps listening until you stop.</p></div>
-      <div class="card"><h3>Dictate anywhere</h3><p>Hold <span class="k">Fn</span>, talk, let go. Your words are cleaned up for the app in front, an email, a chat or a prompt, and typed where your caret is.</p></div>
-      <div class="card"><h3>Your model, your choice</h3><p>Claude with your Anthropic key, Gemini with yours, or a local model in Ollama or LM Studio that never leaves your Mac. Switch from the menu bar.</p></div>
+      <div class="card reveal"><h3>Your Claude Code sessions</h3><p>He reacts as each session reads, edits, runs and finishes. Hover the island for one tile per session, with PRs, failing builds and meetings too. Only a question breaks through.</p></div>
+      <div class="card reveal"><h3>Hands on your Mac</h3><p>Ask him to do something and he does it while you watch, with his own cursor, step by step on the island, with a Stop button.</p></div>
+      <div class="card reveal"><h3>Asks before it matters</h3><p>Sending, deleting, paying, accepting or installing? He asks first: <span class="k">↩</span> allows, <span class="k">esc</span> cancels. The check is in code, not left to the model.</p></div>
+      <div class="card reveal"><h3>Talk to him</h3><p>Press <span class="k">⇧⌘Space</span> and just talk. He listens, answers in a box above his head, and keeps listening until you stop.</p></div>
+      <div class="card reveal"><h3>Dictate anywhere</h3><p>Hold <span class="k">Fn</span>, talk, let go. Your words are cleaned up for the app in front, an email, a chat or a prompt, and typed where your caret is.</p></div>
+      <div class="card reveal"><h3>Your model, your choice</h3><p>Claude with your Anthropic key, Gemini with yours, or a local model in Ollama or LM Studio that never leaves your Mac. Switch from the menu bar.</p></div>
     </div>
 
-    <div class="show">
+    <div class="show reveal">
       <div class="text"><h3>He asks before anything consequential.</h3><p>Return allows and Esc cancels, from any app. The orange bar runs out over two minutes, and no answer counts as Cancel. He never types passwords, card numbers or one-time codes.</p></div>
       <img src="media/asking.webp" width="1980" height="796" alt="Bob asks: Send “On your way, see you at 6!” to Jev in Messages? with Cancel and Allow buttons" loading="lazy">
     </div>
-    <div class="show flip">
+    <div class="show flip reveal">
       <div class="text"><h3>Every session, one glance.</h3><p>Hover the island for a tile per Claude Code session, in its project's colour, with the one that needs you first. Click a tile to jump straight to it.</p></div>
       <img src="media/sessions.webp" width="2040" height="886" alt="Session tiles under the island: a PR ready, two sessions working, and a meeting in 5 minutes" loading="lazy">
     </div>
-    <div class="show">
+    <div class="show reveal">
       <div class="text"><h3>Set up in one click.</h3><p>The first time, he lists the two permissions his hands need, opens the right Settings pane, and ticks each one off as you allow it.</p></div>
       <img src="media/setup.webp" width="1980" height="796" alt="Setup checklist: Accessibility and Screen Recording, with an Open Settings button" loading="lazy">
     </div>
@@ -148,10 +218,10 @@
 
 <section id="support" class="gray">
   <div class="wrap">
-    <h2>What works, and what doesn't.</h2>
-    <p class="sub">An honest list, so you know before you download.</p>
+    <h2 class="reveal">What works, and what doesn't.</h2>
+    <p class="sub reveal">An honest list, so you know before you download.</p>
     <div class="lists">
-      <div class="card yes">
+      <div class="card yes reveal">
         <h3>Supported</h3>
         <ul>
           <li>Macs with Apple silicon (M1 and later) <span>· the download is arm64</span></li>
@@ -163,7 +233,7 @@
           <li>Every desktop and Space, with no Dock icon</li>
         </ul>
       </div>
-      <div class="card no">
+      <div class="card no reveal">
         <h3>Not supported</h3>
         <ul>
           <li>Windows, Linux or Intel Macs</li>
@@ -183,15 +253,15 @@
 <section id="download" class="download">
   <div class="wrap">
     <img class="icon" src="media/icon.webp" width="128" height="128" alt="">
-    <h2>Get Bob.</h2>
-    <p class="sub">Version 0.0.1 · macOS on Apple silicon · about 350 MB</p>
+    <h2 class="reveal">Get Bob.</h2>
+    <p class="sub reveal">Version 0.0.1 · macOS on Apple silicon · about 350 MB</p>
     <div class="buttons"><a class="btn primary dmg" id="dmg" href="#">Download the .dmg</a></div>
     <p class="small">Not notarized yet: the first time, right-click the app and choose Open.</p>
     <div class="steps">
-      <div class="card"><b>1. Install</b><p>Open the .dmg and drag Bob the Notchling into Applications.</p></div>
-      <div class="card"><b>2. Pick a model</b><p>Put <code>ANTHROPIC_API_KEY</code> or <code>GEMINI_API_KEY</code> in <code>~/.bob/.env</code>, or run Ollama. Choose it in the menu bar under Thinks with.</p></div>
-      <div class="card"><b>3. Hook up Claude Code</b><p>Run <code>npx bob install</code> once, and your sessions show up on the island.</p></div>
-      <div class="card"><b>4. Say hi</b><p>Press <span class="k">⇧⌘Space</span> and talk, or hold <span class="k">Fn</span> to dictate.</p></div>
+      <div class="card reveal"><b>1. Install</b><p>Open the .dmg and drag Bob the Notchling into Applications.</p></div>
+      <div class="card reveal"><b>2. Pick a model</b><p>Put <code>ANTHROPIC_API_KEY</code> or <code>GEMINI_API_KEY</code> in <code>~/.bob/.env</code>, or run Ollama. Choose it in the menu bar under Thinks with.</p></div>
+      <div class="card reveal"><b>3. Hook up Claude Code</b><p>Run <code>npx bob install</code> once, and your sessions show up on the island.</p></div>
+      <div class="card reveal"><b>4. Say hi</b><p>Press <span class="k">⇧⌘Space</span> and talk, or hold <span class="k">Fn</span> to dictate.</p></div>
     </div>
   </div>
 </section>
@@ -212,6 +282,28 @@
   // Reduced motion: show the poster, play only when asked.
   const v = document.querySelector('.film video');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); v.controls = true; }
+
+  // Nav shadow once the page scrolls.
+  const nav = document.querySelector('nav');
+  addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 8), { passive: true });
+  // Fade things up as they come into view; cards in a grid follow one another.
+  document.querySelectorAll('.features, .steps, .lists').forEach(g => [...g.children].forEach((c, i) => c.style.setProperty('--d', (i % 3) * 0.08 + 's')));
+  document.querySelectorAll('.lists ul').forEach(u => [...u.children].forEach((li, i) => li.style.setProperty('--i', i)));
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+  }), { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+  // Bob waves when you click his icon.
+  document.querySelectorAll('.hero .icon, .download .icon').forEach(ic => ic.addEventListener('click', () => {
+    ic.classList.remove('wave'); void ic.offsetWidth; ic.classList.add('wave');
+  }));
+  // The film: click to play with sound, with the browser's own controls from then on.
+  const player = document.getElementById('player'), film = document.getElementById('film-video');
+  player.addEventListener('click', () => {
+    if (player.classList.contains('playing')) return;
+    player.classList.add('playing'); film.controls = true; film.play();
+  });
+  film.addEventListener('ended', () => { player.classList.remove('playing'); film.controls = false; film.load(); });
 </script>
 </body>
 </html>
