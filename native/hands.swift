@@ -287,41 +287,70 @@ func target() -> [String: Any] {
   return ["app": "none", "pid": 0]
 }
 
-/// Visible controls and labels of the front window, in reading order, at most `limit`.
-func readElements(limit: Int) -> [[String: Any]] {
+/// Visible controls and labels of the front window, then of the other windows on screen (side by side,
+/// behind), each tagged with its window. The front window gets most of the room.
+func readElements(limit: Int) -> [String: Any] {
   elements = []
-  guard targetPid != 0 else { return [] }
-  let app = AXUIElementCreateApplication(targetPid)
-  AXUIElementSetMessagingTimeout(app, 1)
-  AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)   // Electron and Chrome apps
-  guard let root = value(app, kAXFocusedWindowAttribute) ?? value(app, kAXMainWindowAttribute),
-        CFGetTypeID(root) == AXUIElementGetTypeID() else { return [] }
+  guard targetPid != 0 else { return ["elements": [], "windows": []] }
   let screen = NSScreen.screens.first?.frame ?? .zero
-  var out: [[String: Any]] = []
-  var labels = 0, visited = 0
-  var stack: [AXUIElement] = [root as! AXUIElement]
-  while let e = stack.popLast(), out.count < limit, visited < 4000 {
-    visited += 1
-    let role = text(e, kAXRoleAttribute) ?? ""
-    if let f = frame(e), f.width >= 4, f.height >= 4, f.intersects(screen) {
-      let name = text(e, kAXTitleAttribute) ?? text(e, kAXDescriptionAttribute) ?? text(e, kAXPlaceholderValueAttribute)
-      let val = text(e, kAXValueAttribute)
-      // A label that only repeats the control just before it (a link's own text) adds nothing.
-      let echo = (out.last?["name"] as? String) == val
-      let keep = ACTIONABLE.contains(role) || (role == "AXStaticText" && val != nil && !echo && labels < 60)
-      if keep {
-        if role == "AXStaticText" { labels += 1 }
-        elements.append(e)
-        var item: [String: Any] = ["id": elements.count, "role": role, "x": f.minX, "y": f.minY, "w": f.width, "h": f.height]
-        if let name { item["name"] = name }
-        if let sub = text(e, kAXSubroleAttribute) { item["subrole"] = sub }   // AXSecureTextField: a password field
-        if let val, val != name { item["value"] = val }
-        out.append(item)
-      }
+  let me = ProcessInfo.processInfo.processIdentifier
+  // Roots: the front window first, then other visible windows in front-to-back order, a few at most.
+  var roots: [(AXUIElement, String)] = []
+  func windowsOf(_ pid: pid_t) -> [AXUIElement] {
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 1)
+    AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)   // Electron and Chrome apps
+    var list = (value(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+    if let main = value(app, kAXFocusedWindowAttribute) ?? value(app, kAXMainWindowAttribute), CFGetTypeID(main) == AXUIElementGetTypeID() {
+      let m = main as! AXUIElement
+      list.removeAll { CFEqual($0, m) }
+      list.insert(m, at: 0)
     }
-    if let kids = value(e, kAXChildrenAttribute) as? [AXUIElement] { stack.append(contentsOf: kids.reversed()) }
+    return list.filter { w in
+      (value(w, kAXMinimizedAttribute) as? Bool) != true && (frame(w).map { $0.intersects(screen) && $0.width > 40 } ?? false)
+    }
   }
-  return out
+  var pids: [pid_t] = [targetPid]
+  let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+  for w in onScreen where (w[kCGWindowLayer as String] as? Int) == 0 {
+    if let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != me, !pids.contains(pid) { pids.append(pid) }
+  }
+  for pid in pids.prefix(5) {
+    let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "?"
+    for w in windowsOf(pid).prefix(pid == targetPid ? 3 : 2) where roots.count < 6 { roots.append((w, name)) }
+  }
+  var out: [[String: Any]] = []
+  var windows: [[String: Any]] = []
+  for (i, (root, appName)) in roots.enumerated() {
+    let front = i == 0
+    let cap = front ? limit : 60, labelCap = front ? 150 : 40   // ponytail: fixed budgets; tune if lists still cut off
+    windows.append(["app": appName, "title": text(root, kAXTitleAttribute) ?? "", "front": front])
+    var count = 0, labels = 0, visited = 0
+    var stack: [AXUIElement] = [root]
+    while let e = stack.popLast(), count < cap, visited < 4000 {
+      visited += 1
+      let role = text(e, kAXRoleAttribute) ?? ""
+      if let f = frame(e), f.width >= 4, f.height >= 4, f.intersects(screen) {
+        let name = text(e, kAXTitleAttribute) ?? text(e, kAXDescriptionAttribute) ?? text(e, kAXPlaceholderValueAttribute)
+        let val = text(e, kAXValueAttribute)
+        // A label that only repeats the control just before it (a link's own text) adds nothing.
+        let echo = (out.last?["name"] as? String) == val
+        let keep = ACTIONABLE.contains(role) || (role == "AXStaticText" && val != nil && !echo && labels < labelCap)
+        if keep {
+          if role == "AXStaticText" { labels += 1 }
+          count += 1
+          elements.append(e)
+          var item: [String: Any] = ["id": elements.count, "win": i, "role": role, "x": f.minX, "y": f.minY, "w": f.width, "h": f.height]
+          if let name { item["name"] = name }
+          if let sub = text(e, kAXSubroleAttribute) { item["subrole"] = sub }   // AXSecureTextField: a password field
+          if let val, val != name { item["value"] = val }
+          out.append(item)
+        }
+      }
+      if let kids = value(e, kAXChildrenAttribute) as? [AXUIElement] { stack.append(contentsOf: kids.reversed()) }
+    }
+  }
+  return ["elements": out, "windows": windows]
 }
 
 /// What a click at `at` would hit, or (without `at`) what has keyboard focus: for the risk check.
@@ -409,7 +438,7 @@ func handle(_ cmd: [String: Any], reply: @escaping ([String: Any]) -> Void) thro
   case "inspect":
     reply(inspect(point(cmd)))
   case "elements":
-    reply(["elements": readElements(limit: cmd["limit"] as? Int ?? 150)])
+    reply(readElements(limit: cmd["limit"] as? Int ?? 150))
   case "point":   // only the drop moves: shows where an element action lands, the real pointer stays put
     glide(at) { reply([:]) }
   case "press":

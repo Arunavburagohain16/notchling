@@ -73,3 +73,14 @@ describe('hands', () => {
     expect(execFileSync(BIN, ['--selftest']).toString().trim()).toBe('ok');
   });
 });
+
+describe('windows in the element list', () => {
+  it('groups elements under their window, front first', () => {
+    const els = [
+      { id: 1, win: 0, role: 'AXButton', name: 'Directions', x: 0, y: 0, w: 20, h: 20 },
+      { id: 2, win: 1, role: 'AXTextArea', name: 'Note', x: 100, y: 0, w: 20, h: 20 },
+    ];
+    const out = table(els, 1, [{ app: 'Safari', title: 'Maps', front: true }, { app: 'Notes', title: '', front: false }]);
+    expect(out).toBe('== Front window: Safari · "Maps"\n#1 button "Directions" @10,10\n\n== Other window: Notes\n#2 textarea "Note" @110,10');
+  });
+});
