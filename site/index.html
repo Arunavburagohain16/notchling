@@ -178,8 +178,8 @@
   .faq details:hover { box-shadow: 0 6px 20px rgba(0,0,0,.05); }
   .faq summary { list-style: none; cursor: pointer; padding: 20px 56px 20px 24px; font-weight: 600; font-size: 18px; position: relative; }
   .faq summary::-webkit-details-marker { display: none; }
-  .faq summary::after { content: "+"; position: absolute; right: 22px; top: 50%; width: 28px; height: 28px; margin-top: -14px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-weight: 400; font-size: 20px; color: var(--mute); transition: transform .35s cubic-bezier(.32,.72,0,1), background .2s; }
-  .faq details[open] summary::after { transform: rotate(45deg); background: #e8e8ed; }
+  .faq summary::after { content: ""; position: absolute; right: 22px; top: 50%; width: 28px; height: 28px; margin-top: -14px; border-radius: 50%; --bar: var(--mute); background: linear-gradient(var(--bar), var(--bar)) center / 12px 1.5px no-repeat, linear-gradient(var(--bar), var(--bar)) center / 1.5px 12px no-repeat, var(--soft); transition: transform .35s cubic-bezier(.32,.72,0,1), background-color .2s; }   /* drawn, not a "+" glyph: a glyph sits off-centre */
+  .faq details[open] summary::after { transform: rotate(45deg); background-color: #e8e8ed; }
   .faq details p { margin: 0; padding: 0 24px 22px; color: var(--mute); }
   .faq details[open] p { animation: drop .35s cubic-bezier(.2,.7,.2,1); }
   @keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
