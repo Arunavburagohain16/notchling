@@ -77,10 +77,10 @@ export class Presence {
       down = undefined;
     });
     try { for (const [id, s] of JSON.parse(localStorage.getItem(SAVED) ?? '[]')) this.sessions.set(id, id === 'hands' ? { ...s, unseen: false } : s); } catch { /* none saved */ }
-    for (const el of [hover, card]) {
-      // Hovering or clicking the island or a tile: the tiles show (again) for SHOW_FOR, wherever the pointer goes next.
-      for (const type of ['pointerenter', 'pointerdown']) el.addEventListener(type, () => this.show());
-    }
+    // Hovering or clicking the island, or clicking a tile: the tiles show (again) for SHOW_FOR, wherever the pointer
+    // goes next. Not passing over the tiles: on the way to the menu bar that kept them up for good.
+    for (const type of ['pointerenter', 'pointerdown']) hover.addEventListener(type, () => this.show());
+    card.addEventListener('pointerdown', () => this.show());
   }
 
   note(ev: BuddyEvent) {
