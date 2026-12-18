@@ -27,7 +27,8 @@ describe('mapHook', () => {
     expect(mapHook({ hook_event_name: 'PermissionRequest' })?.state).toBe('needs_attention');
     expect(mapHook({ hook_event_name: 'Notification' })?.state).toBe('needs_attention');
     expect(mapHook({ hook_event_name: 'Stop' })?.state).toBe('done');
-    expect(mapHook({ hook_event_name: 'StopFailure' })?.state).toBe('failed');
+    expect(mapHook({ hook_event_name: 'StopFailure' })).toMatchObject({ state: 'failed', ended: true });
+    expect(mapHook({ hook_event_name: 'PostToolUseFailure' })?.ended).toBeUndefined();   // one tool failing doesn't end the turn
     expect(mapHook({ hook_event_name: 'SubagentStart', agent_id: 'a1' })).toMatchObject({ state: 'working', bubble: 'calling in help' });
     expect(mapHook({ hook_event_name: 'SubagentStop', agent_id: 'a1' })).toEqual({ session: undefined });
     expect(mapHook({ hook_event_name: 'SessionStart' })).toBeNull();

@@ -713,14 +713,14 @@ export async function useTool(block: Anthropic.ToolUseBlock, report: Report): Pr
     if (block.name === 'look_at_screen') return result([image(await screenshot())]);
     if (block.name === 'use_computer') {
       const out = await runTask((block.input as { task: string }).task, report);
-      report({ session: 'hands', state: out.state === 'done' ? 'done' : 'failed', bubble: out.notes.at(-1) ?? out.state, project: taskApp || undefined,
+      report({ session: 'hands', state: out.state === 'done' ? 'done' : 'failed', ended: true, bubble: out.notes.at(-1) ?? out.state, project: taskApp || undefined,
         meta: stepsTaken ? `${stepsTaken} step${stepsTaken > 1 ? 's' : ''}` : undefined });
       return result(JSON.stringify({ state: out.state, notes: out.notes.slice(-6) }));
     }
     return result(`Unknown tool ${block.name}`, true);
   } catch (e) {
     if (!(e instanceof HandsError)) console.error('[bob] hands failed:', e);
-    report({ session: 'hands', state: 'failed', bubble: e instanceof HandsError ? 'I need a hand with setup' : "my hands didn't work" });
+    report({ session: 'hands', state: 'failed', ended: true, bubble: e instanceof HandsError ? 'I need a hand with setup' : "my hands didn't work" });
     return result(e instanceof HandsError ? e.message : 'Something went wrong with my hands.', true);
   }
 }

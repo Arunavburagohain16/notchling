@@ -122,9 +122,9 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
   // While focusing, only meetings get through: everything else is held and counted on the focus tile.
   let held: string[] = [], focusEnds = 0;
   const focusCard = () => send({ card: { id: 'focus', kind: 'focus', title: s.focus ? 'Focus' : 'Held back', at: s.focus ? focusEnds : undefined, held } });
-  const say = (bubble: string, urgent = false) => {
+  const say = (bubble: string, urgent = false, icon?: BuddyEvent['icon']) => {
     if (s.focus && !urgent) { held.push(bubble); focusCard(); return; }
-    send({ bubble, session });
+    send({ bubble, session, icon });
   };
 
   async function system() {
@@ -151,8 +151,8 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
   async function clockwork() {
     const now = Date.now(), h = new Date(now).getHours();
     if (s.away) lastWater = now; // away time doesn't count
-    else if (now - lastWater >= WATER_EVERY) { lastWater = now; if (prefs.water) say('water break'); }
-    if (!s.away && h < 5 && now - lastYawn >= NIGHT_YAWN_EVERY) { lastYawn = now; if (prefs.bed) say(`it's ${hourLabel(h)}… bed?`); }
+    else if (now - lastWater >= WATER_EVERY) { lastWater = now; if (prefs.water) say('water break', false, 'glass'); }
+    if (!s.away && h < 5 && now - lastYawn >= NIGHT_YAWN_EVERY) { lastYawn = now; if (prefs.bed) say(`it's ${hourLabel(h)}… bed?`, false, 'moon'); }
     if (prefs.meetings) try {
       type Ev = { title: string; start: number; url?: string; location?: string; notes?: string };
       for (const e of JSON.parse((await jxa(CALENDAR)) || '[]') as Ev[]) {
@@ -162,7 +162,7 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
         if (reminded.has(key)) continue;
         reminded.add(key);
         send({ card: { id: `meeting:${key}`, kind: 'meeting', title: e.title || 'Meeting', at: e.start, url: callLink(e.url, e.location, e.notes) } });
-        say(`${short(e.title || 'meeting', 20)} in ${Math.max(1, Math.round((e.start - Date.now()) / MIN))}`, true);
+        say(`${short(e.title || 'meeting', 20)} in ${Math.max(1, Math.round((e.start - Date.now()) / MIN))}`, true, 'clock');
       }
     } catch { /* no calendar access */ }
     if (reminded.size > 200) { reminded.clear(); checked.clear(); }
@@ -179,7 +179,7 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
     // Focus over: what it held stays as a "Held back" tile until you look; nothing held, no tile.
     const settle = () => (held.length ? focusCard() : send({ uncard: 'focus' }));
     const rest = () => {
-      s.focus = false; settle(); say(`break · ${BREAK / MIN} min`);
+      s.focus = false; settle(); say(`break · ${BREAK / MIN} min`, false, 'figure');
       focusTimer = setTimeout(work, BREAK);
     };
     if (on) work();

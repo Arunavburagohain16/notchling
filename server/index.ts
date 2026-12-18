@@ -47,7 +47,7 @@ setInterval(() => stayAwake(awakeOn && work.busy()), 30_000).unref();
 export function broadcast(ev: BuddyEvent) {
   const data = `data: ${JSON.stringify(ev)}\n\n`;
   for (const res of clients) res.write(data);
-  if (ev.session && ev.state && !['ambient', 'bob', 'hands'].includes(ev.session)) { work.note(ev.session, ev.state); stayAwake(awakeOn && work.busy()); }
+  if (ev.session && ev.state && !['ambient', 'bob', 'hands'].includes(ev.session)) { work.note(ev.session, ev.state === 'failed' && !ev.ended ? 'working' : ev.state); stayAwake(awakeOn && work.busy()); }
   if (!ev.state || !ev.session || ev.session === 'ambient' || ev.session === 'bob' || ev.session === 'hands') return;
   const prev = activity.get(ev.session);
   activity.delete(ev.session);

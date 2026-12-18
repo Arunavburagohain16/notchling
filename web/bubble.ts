@@ -12,17 +12,33 @@ const ICONS: Partial<Record<State, string>> = {
 };
 const SVG = 'http://www.w3.org/2000/svg';
 
-const BOLT = 'M13 3.5 6 13h5.5L10.5 20.5 18 11h-5.5z';   // done instantly, no model
+// Icons an event names (BuddyEvent.icon): bolt = done instantly, no model; the rest are ambient reminders.
+const NAMED = {
+  bolt: 'M13 3.5 6 13h5.5L10.5 20.5 18 11h-5.5z',
+  clock: 'M12 19.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM12 8v4l2.5 2',   // a meeting
+  glass: 'M7 5h10l-1.2 14h-7.6zM7.4 9.5h9.2',                               // water break
+  figure: 'M12 5.5h.01M7 9l5 1.5L17 9M12 10.5V15l-2.5 4.5M12 15l2.5 4.5',  // stretch break
+  moon: 'M18.5 14.5A7 7 0 0 1 9.5 5.5a7 7 0 1 0 9 9z',                      // bedtime
+};
+// Working: the bubble's first word says what kind of work, so the icon follows it (pencil otherwise).
+const WORK: [RegExp, string][] = [
+  [/^(reading|searching)\b/, 'M10.5 16a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM15 15l4.5 4.5'],                        // magnifier
+  [/^running\b/, 'M5.5 7.5 10 12l-4.5 4.5M12.5 17h6'],                                                                // terminal prompt
+  [/^calling\b/, 'M12 4.5l1.6 4.4 4.4 1.6-4.4 1.6L12 16.5l-1.6-4.4L6 10.5l4.4-1.6zM18 16l.6 1.4L20 18l-1.4.6L18 20l-.6-1.4L16 18l1.4-.6z'], // sparkles
+];
+const iconFor = (text: string, state?: State, icon?: keyof typeof NAMED) => icon ? NAMED[icon]
+  : state === 'working' ? WORK.find(([re]) => re.test(text))?.[1] ?? ICONS.working!
+  : (state && ICONS[state]) || 'M12 12h.01';
 
 /** Message = coloured badge (session colour, state icon) + text (+ small grey meta). Text goes in via textContent, never HTML. */
-export function fillBubble(el: HTMLElement, text: string, color: string, state?: State, meta?: string, icon?: 'bolt') {
+export function fillBubble(el: HTMLElement, text: string, color: string, state?: State, meta?: string, icon?: keyof typeof NAMED) {
   const badge = document.createElement('span');
   badge.className = 'badge';
   badge.style.setProperty('--dot', color);
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   const path = document.createElementNS(SVG, 'path');
-  path.setAttribute('d', icon === 'bolt' ? BOLT : (state && ICONS[state]) || 'M12 12h.01');
+  path.setAttribute('d', iconFor(text, state, icon));
   svg.append(path);
   badge.append(svg);
   const tx = document.createElement('span');

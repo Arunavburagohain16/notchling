@@ -129,7 +129,7 @@ const sessionColor = (id = '') => {
 /** The desktop app shows the status line beside his cursor; a plain browser tab keeps it in the island. */
 function atCursor() { return 'bobDesktop' in window; }
 let liveAtCursor = false;
-function say(text: string, session?: string, sticky = false, state?: State, meta?: string, icon?: 'bolt') {
+function say(text: string, session?: string, sticky = false, state?: State, meta?: string, icon?: BuddyEvent['icon']) {
   zzz = state === 'sleep';
   fillBubble(live, text, sessionColor(session), state, meta, icon);
   if (state) island.dataset.state = state;

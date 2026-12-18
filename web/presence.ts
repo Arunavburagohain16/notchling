@@ -99,11 +99,11 @@ export class Presence {
       s.title ??= ev.title;   // the session's first prompt you sent while he watched, like the app's session title
       if (ev.bubble) s.activity = ev.bubble;
       s.last = now;
-      s.state = ev.state;
+      s.state = ev.state === 'failed' && !ev.ended ? 'working' : ev.state;   // a failed tool mid-turn: still working
       s.confirm = !!ev.confirm;
       // Finished: waits for you to look. Any new prompt means you're back in it.
       // His own hands' tasks you watched happen: their card leaves 10 min after, like a session you've opened.
-      s.unseen = id === 'hands' ? false : ev.state === 'done' || ev.state === 'failed' ? true : ev.state === 'listening' ? false : s.unseen;
+      s.unseen = id === 'hands' ? false : s.state === 'done' || s.state === 'failed' ? true : s.state === 'listening' ? false : s.unseen;
       this.sessions.delete(id); this.sessions.set(id, s);     // most recent last
       if (this.sessions.size > 16) this.sessions.delete(this.sessions.keys().next().value!);
       this.latest = id;

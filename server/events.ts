@@ -14,7 +14,8 @@ export interface BuddyEvent {
   confirm?: string;           // hands.ts: id of a pending "may I?" the island can answer (Allow / Cancel)
   work?: { task: string; step: number; doing: string } | null;   // hands.ts: what he's doing now; null = finished
   meta?: string;              // small grey text after the status line ("6 steps")
-  icon?: 'bolt';              // status line icon instead of the state's: bolt = done instantly, no model
+  icon?: 'bolt' | 'clock' | 'glass' | 'figure' | 'moon';   // status line icon instead of the state's: bolt = done instantly, no model
+  ended?: true;               // with failed: the turn (or hands task) is over, not just one tool that failed
   setup?: { accessibility: boolean; screen: boolean };   // hands.ts: the permissions checklist, ticking as you allow them
   badge?: { kind: 'pr' | 'fail' | 'build'; text: string; url?: string } | null;   // a session's PR, failing tests or build; null clears
   card?: Card;                // a tile that isn't a Claude Code session: a meeting, the focus timer (ambient.ts)
@@ -145,7 +146,7 @@ function mapEvent(p: HookPayload): BuddyEvent | null {
     case 'PermissionRequest': return { state: 'needs_attention', bubble: redact(`needs your OK: ${toolBubble(tool, p.tool_input ?? {})}`), session };
     case 'Notification': return { state: 'needs_attention', bubble: 'waiting for you', session };
     case 'Stop': return { state: 'done', bubble: 'done', session };
-    case 'StopFailure': return { state: 'failed', bubble: 'hit an error', session };
+    case 'StopFailure': return { state: 'failed', bubble: 'hit an error', session, ended: true };
     case 'SubagentStart': return { state: 'working', bubble: 'calling in help', session };
     case 'SubagentStop': return { session };
     case 'BobDance': return { state: 'dance', bubble: 'dance break!', session }; // tray / fire, not a Claude Code event
