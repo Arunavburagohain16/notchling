@@ -255,12 +255,14 @@ const notchFace = params.has('lab') ? (() => {
   view.className = 'notch-view';
   const g = view.getContext('2d')!;
   const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50), at = new THREE.Vector3(), full = new THREE.Vector2();
+  // Drawn at the circle's largest (58 px, the open card) and scaled down by CSS: no new canvas while it springs.
+  const css = 58, px = Math.round(css * renderer.getPixelRatio());
+  view.width = view.height = px;
+  let frame = 0;
   return () => {
-    if (!head) return;
-    const css = Math.max(1, view.clientWidth), px = Math.round(css * renderer.getPixelRatio());
-    if (view.width !== px) view.width = view.height = px;
+    if (!head || frame++ % 2) return;   // every other frame: a second full render each frame doubled the lab's GPU work
     head.getWorldPosition(_h).y += config.frame?.up ?? 0.09;   // framed like the app's notch (frameHead)
-    at.lerp(_h, at.lengthSq() ? 0.15 : 1);
+    at.lerp(_h, at.lengthSq() ? 0.28 : 1);   // frameHead eases 0.15 a frame; this runs every other one
     cam.position.set(at.x, at.y + 0.01, at.z + (config.frame?.distance ?? 0.78));
     cam.lookAt(at);
     renderer.setViewport(0, 0, css, css); renderer.setScissor(0, 0, css, css); renderer.setScissorTest(true);
