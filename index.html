@@ -111,8 +111,7 @@
     #msg + #chat:not([hidden]), #msg:not([hidden]) + #chat { margin-top: 12px; }
     /* Hover: Claude Code sessions as their own black squares under the island, the one that needs you first. */
     #tiles { position: fixed; top: calc(var(--below, var(--bar)) + 10px); transition: top .45s var(--spring); left: 50%; transform: translateX(-50%); width: 440px;
-             display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: none; }
-    #tiles .tile { pointer-events: auto; }   /* only the tiles catch the pointer: the empty row around them doesn't keep them open */
+             display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
     #tiles.floating { top: calc(var(--bar) + 16px); }
     #mirror { position: fixed; top: calc(var(--below, var(--bar)) + 10px); left: 50%; transform: translateX(-50%) scaleX(-1); width: 220px; height: 150px;
               object-fit: cover; border-radius: 22px; background: #000; pointer-events: none; }
