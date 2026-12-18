@@ -2,7 +2,7 @@
 // Everything is read locally (osascript, pmset, ioreg, os.loadavg) and only turned into events for the page.
 import { execFile } from 'node:child_process';
 import os from 'node:os';
-import type { BuddyEvent, State } from './events.ts';
+import type { BuddyEvent, Card, State } from './events.ts';
 
 // The call link in a calendar event (its URL, location or notes): the meeting tile's click joins it.
 const CALL = /https:\/\/(?:[\w-]+\.)?(?:zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com|around\.co)\/[^\s"'<>]*/;
@@ -53,6 +53,9 @@ function run() {
   return JSON.stringify(out.find((t) => t.playing) || out[0] || null);
 }`;
 export const trackLine = (t: Track | null) => (t ? `${t.name} — ${t.artist}` : '');
+/** The song as a tile under the notch, while playing or paused; null when there's nothing in the player. */
+export const musicCard = (t: Track | null): Card | null =>
+  t ? { id: 'music', kind: 'music', title: t.name || t.app, note: t.artist, playing: t.playing, url: t.app } : null;
 /** Play/pause, next or previous in that player. Never launches one. */
 /** play and pause say which they mean (a spoken "pause" never starts the music); playpause toggles, like the tray button. */
 export type MusicCmd = 'play' | 'pause' | 'playpause' | 'next' | 'previous';
@@ -103,7 +106,14 @@ export const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`
 export function startAmbient(send: (ev: BuddyEvent) => void) {
   const s: Signals = { away: false, lowBattery: false, hot: false, focus: false, music: '' };
   const prefs: AmbientPrefs = { meetings: true, music: true, water: true, bed: true, health: true };
-  let track: Track | null = null, lowMemory = false, diskDay = '';
+  let track: Track | null = null, lowMemory = false, diskDay = '', shownTrack = '';
+  /** Keeps the music tile in step with the player: sent only when the song or play/pause changes. */
+  const showTrack = () => {
+    const card = prefs.music ? musicCard(track) : null, key = JSON.stringify(card);
+    if (key === shownTrack) return;
+    shownTrack = key;
+    send(card ? { card } : { uncard: 'music' });
+  };
   let base: State = 'idle', lastWater = Date.now(), lastYawn = 0, focusTimer: NodeJS.Timeout | undefined;
   const reminded = new Set<string>(), checked = new Set<string>();
   const session = 'ambient';
@@ -136,6 +146,7 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
       const music = track?.playing && prefs.music ? trackLine(track) : '';
       if (music && music !== s.music) say(undefined, `♪ ${short(music)}`);
       s.music = music;
+      showTrack();
     }
     update();
   }
@@ -185,6 +196,7 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
   function configure(next: Partial<AmbientPrefs>) {
     for (const k of Object.keys(prefs) as (keyof AmbientPrefs)[]) if (typeof next[k] === 'boolean') prefs[k] = next[k];
     if (!prefs.music) s.music = '';
+    showTrack();
     if (!prefs.health) Object.assign(s, { lowBattery: false, hot: false });
     update();
   }
@@ -194,8 +206,11 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
     await control(track, cmd);
     await new Promise((r) => setTimeout(r, 400));   // let the player settle, then read it back
     try { track = JSON.parse((await jxa(MUSIC)) || 'null'); } catch { /* keep the old one */ }
+    showTrack();
     return track;
   }
 
-  return { focus, base: () => base, configure, now, music };
+  /** The music tile as it is now, for a page that just connected. */
+  const song = () => (prefs.music ? musicCard(track) : null);
+  return { focus, base: () => base, configure, now, music, song };
 }

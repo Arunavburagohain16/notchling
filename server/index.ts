@@ -335,6 +335,8 @@ function handleStream(req: http.IncomingMessage, res: http.ServerResponse) {
   res.write('retry: 1000\n\n');
   res.write(`data: ${JSON.stringify({ base: ambient.base() })}\n\n`);   // a fresh page starts in the current mood
   if (updateTile) res.write(`data: ${JSON.stringify({ card: updateTile })}\n\n`);
+  const song = ambient.song();
+  if (song) res.write(`data: ${JSON.stringify({ card: song })}\n\n`);   // and with the song that's on
   clients.add(res);
   req.on('close', () => clients.delete(res));
 }
@@ -424,7 +426,7 @@ server.on('error', async (e: NodeJS.ErrnoException) => {
   await vite.close();
   openApp();
 });
-let ambient: ReturnType<typeof startAmbient> = { focus: () => {}, base: () => 'idle', configure: () => {}, now: () => ({ track: null, focus: false, focusEnds: 0 }), music: async () => null };
+let ambient: ReturnType<typeof startAmbient> = { focus: () => {}, base: () => 'idle', configure: () => {}, now: () => ({ track: null, focus: false, focusEnds: 0 }), music: async () => null, song: () => null };
 server.listen(PORT, HOST, () => {
   ambient = startAmbient(broadcast);   // only once we own the port: a second server would double every reminder
   startCloneVoice();                   // same: one copy of the voice model in memory
