@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createServer as createVite } from 'vite';
-import { mapHook, type BuddyEvent } from './events.ts';
+import { mapHook, RELEASE_URL, updateCard, type BuddyEvent, type Card } from './events.ts';
 import { callLink, startAmbient } from './ambient.ts';
 import { chat, describeNow, isBusy, type Activity } from './brain.ts';
 import { act, answer, HandsError, holdCursor, instant, openSetup, runTask, sayAtCursor, stop, taskApp, watchFn } from './hands.ts';
@@ -205,6 +205,11 @@ function handleFocus(req: http.IncomingMessage, res: http.ServerResponse) {
       spawn('open', [url], { stdio: 'ignore' }).on('error', () => {});
       return;
     }
+    // The update tile: Bob's own new DMG, straight to Downloads.
+    if (typeof url === 'string' && RELEASE_URL.test(url) && process.platform === 'darwin') {
+      spawn('open', [url], { stdio: 'ignore' }).on('error', () => {});
+      return;
+    }
     // A meeting tile: its call link, only if it is one (Zoom, Meet, Teams, ...).
     if (typeof url === 'string' && callLink(url) === url && process.platform === 'darwin') {
       spawn('open', [url], { stdio: 'ignore' }).on('error', () => {});
@@ -245,6 +250,24 @@ function handleConfirm(req: http.IncomingMessage, res: http.ServerResponse) {
   });
 }
 
+/** POST /update {version, url, headline, say} (tray): a newer release. The tile stays until Bob is updated;
+ *  say: he also tells you once, in a bubble. Answers {heard}: whether a page was listening. */
+let updateTile: Card | null = null;
+function handleUpdate(req: http.IncomingMessage, res: http.ServerResponse) {
+  let body = '';
+  req.on('data', (c: Buffer) => { if (body.length < 2048) body += c; });
+  req.on('end', () => {
+    let input: Record<string, unknown> = {};
+    try { input = JSON.parse(body); } catch { /* rejected below */ }
+    const card = updateCard(input);
+    if (!card) return res.writeHead(400).end();
+    updateTile = card;
+    broadcast({ card });
+    if (input.say === true) broadcast({ state: 'done', session: 'ambient', bubble: `${card.title.replace('Bob ', '')} is out · hover me` });   // the tile carries the news
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ heard: clients.size > 0 }));
+  });
+}
+
 /** POST /pomodoro {"on": true|false}: start or stop the focus timer (tray). */
 function handlePomodoro(req: http.IncomingMessage, res: http.ServerResponse) {
   let body = '';
@@ -259,6 +282,7 @@ function handleStream(req: http.IncomingMessage, res: http.ServerResponse) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
   res.write('retry: 1000\n\n');
   res.write(`data: ${JSON.stringify({ base: ambient.base() })}\n\n`);   // a fresh page starts in the current mood
+  if (updateTile) res.write(`data: ${JSON.stringify({ card: updateTile })}\n\n`);
   clients.add(res);
   req.on('close', () => clients.delete(res));
 }
@@ -285,6 +309,7 @@ server.on('request', (req, res) => {
   if (req.method === 'POST' && path === '/event') return handleEvent(req, res);
   if (req.method === 'POST' && path === '/focus') return handleFocus(req, res);
   if (req.method === 'POST' && path === '/pomodoro') return handlePomodoro(req, res);
+  if (req.method === 'POST' && path === '/update') return handleUpdate(req, res);
   if (req.method === 'POST' && path === '/confirm') return handleConfirm(req, res);
   if (req.method === 'POST' && path === '/model') {   // tray › Thinks with: {"provider": "claude"|"gemini"|"local"}
     let body = '';

@@ -25,6 +25,7 @@ const ICON = {
   task: 'M3 2l10 5-4.2 1.4L7.4 13z',
   meeting: 'M2.5 4h11v9.5h-11zM2.5 7h11M5.5 2v3M10.5 2v3',
   focus: 'M12.5 10A5.5 5.5 0 0 1 6 3.5a5.5 5.5 0 1 0 6.5 6.5z',
+  update: 'M8 2v8.5M4.5 7L8 10.5 11.5 7M3 13.5h10',
 };
 const SVG = 'http://www.w3.org/2000/svg';
 function icon(d: string) {
@@ -155,7 +156,7 @@ export class Presence {
     // Needs you → a meeting about to start → failed → PR ready → working → coming up → done; newest first within each.
     const rank = ([id, s]: [string, Session]) => id === this.waiting ? 0 : s.badge && s.badge.kind !== 'pr' ? 1 : s.badge?.kind === 'pr' ? 2
       : s.state === 'done' || s.state === 'idle' || s.state === 'failed_turn' ? 5 : 3;
-    const cardRank = (c: Card) => c.kind === 'meeting' ? ((c.at ?? 0) - ms < 2 * MIN ? 0.5 : 4) : 6;
+    const cardRank = (c: Card) => c.kind === 'meeting' ? ((c.at ?? 0) - ms < 2 * MIN ? 0.5 : 4) : c.kind === 'update' ? 4.5 : 6;
     type Tile = { rank: number; make: (i: number) => HTMLButtonElement };
     const tiles: Tile[] = [
       ...live.map((e) => ({ rank: rank(e), make: (i: number) => this.sessionTile(e[0], e[1], now, i) })),
@@ -216,12 +217,15 @@ export class Presence {
 
   private cardTile(c: Card, ms: number, i: number) {
     const left = Math.round(((c.at ?? ms) - ms) / 60_000), held = c.held ?? [];
-    const status = c.kind === 'meeting' ? (left > 0 ? `In ${left} min` : 'Now')
+    const status = c.kind === 'update' ? 'Download'
+      : c.kind === 'meeting' ? (left > 0 ? `In ${left} min` : 'Now')
       : c.at ? held.length ? `${Math.max(0, left)}m · ${held.length} held` : `${Math.max(0, left)}m left` : `${held.length} while focusing`;
-    const tip = c.kind === 'meeting' ? (c.url ? 'Click to join' : 'No call link') : held.join('\n');
-    const tile = this.tile(c.kind, i, ICON[c.kind], c.title, status, '', tip);
+    const tip = c.kind === 'update' ? (c.note ?? 'A new version of Bob') : c.kind === 'meeting' ? (c.url ? 'Click to join' : 'No call link') : held.join('\n');
+    const tile = c.kind === 'update' && c.note   // the news first: "Bob v0.0.3" above "Watches Codex and Cursor too"
+      ? this.tile(c.kind, i, ICON.update, c.note, status, c.title, tip)
+      : this.tile(c.kind, i, ICON[c.kind], c.kind === 'update' ? `${c.title} is out` : c.title, status, '', tip);
     tile.onclick = () => {
-      if (c.kind === 'meeting' && c.url) fetch('/focus', { method: 'POST', body: JSON.stringify({ url: c.url }) }).catch(() => {});
+      if ((c.kind === 'meeting' || c.kind === 'update') && c.url) fetch('/focus', { method: 'POST', body: JSON.stringify({ url: c.url }) }).catch(() => {});
       if (c.kind === 'focus' && !c.at) this.cards.delete(c.id);   // "Held back" read: gone
       this.render();
     };

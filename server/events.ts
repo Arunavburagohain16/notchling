@@ -30,8 +30,21 @@ export interface BuddyEvent {
 
 /** A non-session tile. at: the meeting's start, or when focus ends (ms since 1970). */
 export interface Card {
-  id: string; kind: 'meeting' | 'focus'; title: string;
-  at?: number; url?: string; held?: string[];   // url: the call link; held: what focus kept quiet
+  id: string; kind: 'meeting' | 'focus' | 'update'; title: string;
+  at?: number; url?: string; held?: string[];   // url: the call link (update: the DMG); held: what focus kept quiet
+  note?: string;                                // update: the release's headline
+}
+
+/** Bob's own release downloads (the DMG or its release page), the only links an update tile may open. */
+export const RELEASE_URL = /^https:\/\/github\.com\/Souravdey777\/bob-the-notchling\/releases\/(download\/v[\d.]+\/[\w.-]+\.dmg|tag\/v[\d.]+)$/;
+
+/** The tray's update news (POST /update) -> the update tile, or null if anything in it looks wrong. */
+export function updateCard(body: unknown): Card | null {
+  const { version, url, headline } = (body ?? {}) as Record<string, unknown>;
+  if (typeof version !== 'string' || !/^\d{1,4}(\.\d{1,4}){2}$/.test(version)) return null;
+  if (typeof url !== 'string' || !RELEASE_URL.test(url)) return null;
+  const note = typeof headline === 'string' ? redact(headline.replace(/\s+/g, ' ').trim()).slice(0, 90) : '';
+  return { id: 'update', kind: 'update', title: `Bob v${version}`, url, note: note || undefined };
 }
 
 export interface HookPayload {

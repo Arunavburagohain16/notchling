@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapHook, prettifyTool, redact, stripDirs } from '../server/events';
+import { mapHook, prettifyTool, redact, stripDirs, updateCard } from '../server/events';
 
 const pre = (tool_name: string, tool_input: Record<string, unknown>) =>
   mapHook({ hook_event_name: 'PreToolUse', tool_name, tool_input, session_id: 's1' });
@@ -95,5 +95,20 @@ describe('tiles from Bash results', () => {
     expect(mapHook({ hook_event_name: 'PostToolUseFailure', ...bash('vercel --prod') })?.badge).toEqual({ kind: 'build', text: 'Deploy failed' });
     expect(mapHook({ hook_event_name: 'PostToolUse', ...bash('npm run build') })?.badge).toBeNull();
     expect(mapHook({ hook_event_name: 'PostToolUseFailure', ...bash('ls') })?.badge).toBeUndefined();
+  });
+});
+
+describe('updateCard', () => {
+  const dmg = 'https://github.com/Souravdey777/bob-the-notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg';
+  it('makes the update tile from the tray news', () => {
+    expect(updateCard({ version: '0.0.3', url: dmg, headline: '  Watches  Codex too ' }))
+      .toEqual({ id: 'update', kind: 'update', title: 'Bob v0.0.3', url: dmg, note: 'Watches Codex too' });
+    expect(updateCard({ version: '0.0.3', url: 'https://github.com/Souravdey777/bob-the-notchling/releases/tag/v0.0.3' })?.note).toBeUndefined();
+  });
+  it('opens only Bob\'s own releases', () => {
+    expect(updateCard({ version: '0.0.3', url: 'https://evil.example/Bob.dmg' })).toBeNull();
+    expect(updateCard({ version: '0.0.3', url: 'https://github.com/someone/bob-the-notchling/releases/download/v1/x.dmg' })).toBeNull();
+    expect(updateCard({ version: '1; rm -rf', url: dmg })).toBeNull();
+    expect(updateCard(null)).toBeNull();
   });
 });

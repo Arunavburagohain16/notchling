@@ -18,7 +18,7 @@ const stateFile = path.join(app.getPath('userData'), 'window.json');
 
 const load = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };
 const prefs = { muted: true, demo: false, speak: false, sessions: true, provider: 'claude', ...load() };
-const save = () => fs.writeFileSync(stateFile, JSON.stringify({ muted: prefs.muted, demo: prefs.demo, speak: prefs.speak, sessions: prefs.sessions, provider: prefs.provider }));
+const save = () => fs.writeFileSync(stateFile, JSON.stringify({ muted: prefs.muted, demo: prefs.demo, speak: prefs.speak, sessions: prefs.sessions, provider: prefs.provider, updateSaid: prefs.updateSaid }));
 
 function place() {
   const { bounds } = screen.getPrimaryDisplay();
@@ -43,7 +43,7 @@ function createWindow() {
   screen.on('display-added', place);
   screen.on('display-removed', place);
   win.webContents.on('context-menu', () => Menu.buildFromTemplate(items()).popup({ window: win }));
-  win.webContents.on('did-finish-load', applyPrefs);
+  win.webContents.on('did-finish-load', () => { applyPrefs(); setTimeout(tellUpdate, 5000); });   // a reload missed the news
   // The server may still be starting (npm run dev launches both); retry until it answers.
   win.webContents.on('did-fail-load', () => setTimeout(() => win.loadURL(URL), 1000));
   win.once('ready-to-show', () => win.showInactive());
@@ -76,30 +76,46 @@ function talk(how = 'talkKey') {
   win.webContents.executeJavaScript(`window.bob?.${how}?.()`).catch(() => {});
 }
 
-// Updates: no auto-install without a Developer ID, so Bob only says a newer release exists and links to it.
+// Updates: no auto-install without a Developer ID. Bob tells you himself (a bubble once per version and an
+// update tile until you install it), with the release's headline, and the tile downloads the DMG directly.
 const RELEASES = 'https://api.github.com/repos/Souravdey777/bob-the-notchling/releases/latest';
-let update = null;   // { version, url } when GitHub has a newer release
+let update = null;   // { version, url, dmg, headline } when GitHub has a newer release
 const newer = (a, b) => {   // is version a newer than b? ("v0.1.0" vs "0.0.1")
   const n = (v) => String(v).replace(/^v/, '').split('.').map((x) => parseInt(x) || 0);
   const [x, y] = [n(a), n(b)];
   for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
   return false;
 };
+/** The release notes' first real line, as plain text: "Bob can now watch Codex and Cursor". */
+const headline = (body = '') => (body.split('\n').map((l) => l.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^[\s#>*-]+|[*_`]/g, '').trim())
+  .find((l) => l && !/^(what'?s (new|changed)|changes|changelog|release notes)\b:?$/i.test(l)) ?? '').split(/(?<=[.!?])\s/)[0].slice(0, 90);
 async function checkUpdate() {
   try {
     const r = await (await fetch(RELEASES, { headers: { Accept: 'application/vnd.github+json' } })).json();
     if (r.tag_name && newer(r.tag_name, app.getVersion())) {
-      update = { version: r.tag_name.replace(/^v/, ''), url: r.html_url };
+      const dmg = r.assets?.find((a) => a.name.endsWith('.dmg') && a.name.includes(process.arch))?.browser_download_url
+        ?? r.assets?.find((a) => a.name.endsWith('.dmg'))?.browser_download_url;
+      update = { version: r.tag_name.replace(/^v/, ''), url: r.html_url, dmg: dmg ?? r.html_url, headline: headline(r.body) };
       buildMenu();
+      tellUpdate();
     }
   } catch {}   // offline: try again tomorrow
+}
+/** Hand the news to the server: the tile always, the bubble only the first time a page actually heard it. */
+async function tellUpdate(tries = 20) {
+  if (!update) return;
+  const say = prefs.updateSaid !== update.version;
+  try {
+    const r = await (await fetch(`${URL}update`, { method: 'POST', body: JSON.stringify({ ...update, url: update.dmg, say }) })).json();
+    if (say && r.heard) { prefs.updateSaid = update.version; save(); }
+  } catch { if (tries > 0) setTimeout(() => tellUpdate(tries - 1), 3000); }   // the server is still starting
 }
 
 /** Tray menu and right-click menu: the same items. */
 function items() {
   const visible = win.isVisible();
   return [
-    ...(update ? [{ label: `Update available: v${update.version}…`, click: () => shell.openExternal(update.url) }, { type: 'separator' }] : []),
+    ...(update ? [{ label: `Download update: v${update.version}`, sublabel: update.headline || undefined, click: () => shell.openExternal(update.dmg) }, { type: 'separator' }] : []),
     { label: 'Listen hands-free (on/off)', accelerator: TALK, click: () => talk() },
     { label: 'Type to me', click: () => talk('openChat') },
     // macOS asks once ("Electron" would like to access the microphone); after a No, only Settings can change it.
