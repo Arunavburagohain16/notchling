@@ -17,10 +17,11 @@ if (PORT !== '4848') app.setPath('userData', `${app.getPath('userData')}-${PORT}
 const WIN = { width: 460, height: 760 };   // tall enough for a long reply plus two rows of cards; click-through outside them
 const stateFile = path.join(app.getPath('userData'), 'window.json');
 
-const load = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };
+// demo: the tray's old Demo mode tick, dropped so it isn't saved back forever.
+const load = () => { try { const { demo: _, ...saved } = JSON.parse(fs.readFileSync(stateFile, 'utf8')); return saved; } catch { return {}; } };
 // The ticks the server needs (Show under the notch, Nudges and alerts, Keep Mac awake): all on by default.
 const SERVER_PREFS = ['meetings', 'music', 'water', 'bed', 'health', 'awake'];
-const prefs = { muted: true, demo: false, speak: false, sessions: true, provider: 'claude', ...Object.fromEntries(SERVER_PREFS.map((k) => [k, true])), ...load() };
+const prefs = { muted: true, speak: false, sessions: true, provider: 'claude', ...Object.fromEntries(SERVER_PREFS.map((k) => [k, true])), ...load() };
 const save = () => fs.writeFileSync(stateFile, JSON.stringify(prefs));
 const BOB_HOME = process.env.BOB_HOME ?? path.join(os.homedir(), '.bob');
 const post = (route, body) => fetch(`${URL}${route}`, { method: 'POST', body: JSON.stringify(body) });
@@ -59,7 +60,7 @@ function applyPrefs() {
   win.setIgnoreMouseEvents(true, { forward: true });   // the page turns it off while the pointer is on the island
   // The page loads the model asynchronously; bob.shell() runs once it's ready.
   win.webContents.executeJavaScript(
-    `(window.bobShell = ${JSON.stringify({ muted: prefs.muted, demo: prefs.demo, speak: prefs.speak, sessions: prefs.sessions })}, window.bob?.shell?.())`,
+    `(window.bobShell = ${JSON.stringify({ muted: prefs.muted, speak: prefs.speak, sessions: prefs.sessions })}, window.bob?.shell?.())`,
   ).catch(() => {});
 }
 /** The server's half of the ticks (it may still be starting, so retry a few times). */

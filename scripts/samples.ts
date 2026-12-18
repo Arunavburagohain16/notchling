@@ -15,7 +15,7 @@ export const SAMPLES: Record<string, object> = {
   subagent_stop: { hook_event_name: 'SubagentStop', agent_id: 'fire-agent' },
 };
 
-// The order npm run demo and the tray's Demo mode cycle through.
+// The order npm run demo cycles through.
 export const DEMO_ORDER = ['listening', 'typing', 'error', 'needs_attention', 'done', 'dance'];   // one sample per state
 /** How long the demo stays on a sample before the next one (the dance needs its full 8 s). */
 export const demoHold = (name: string) => (name === 'dance' ? 8500 : 3000);

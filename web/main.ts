@@ -7,7 +7,6 @@ import { MASCOT_ANIMS } from './mascot';
 import { AnimationController, MIN_SHOW, blendFace, blendPose } from './controller';
 import { Face, PRESETS } from './face';
 import type { BuddyEvent, State } from '../server/events';
-import { DEMO_ORDER, SAMPLES, demoHold } from '../scripts/samples';
 import { Presence } from './presence';
 import { fillBubble, scrollIfLong } from './bubble';
 import { chime } from './sound';
@@ -567,9 +566,8 @@ async function cameraCheck() {
 }
 new EventSource('/stream').onmessage = (m) => { if (listen) handle(JSON.parse(m.data)); };
 // Desktop shell (electron/main.mjs) sets window.bobShell from the tray and calls shell().
-type ShellPrefs = { muted: boolean; demo: boolean; speak: boolean; sessions: boolean };
-const prefs: ShellPrefs = { muted: true, demo: false, speak: config.speak === true, sessions: true };
-let demoTimer = 0;
+type ShellPrefs = { muted: boolean; speak: boolean; sessions: boolean };
+const prefs: ShellPrefs = { muted: true, speak: config.speak === true, sessions: true };
 function shell() {
   const next = (window as unknown as { bobShell?: ShellPrefs }).bobShell;
   if (!next) return;
@@ -577,15 +575,6 @@ function shell() {
   presence.sessionsOn = prefs.sessions;
   // Spoken replies on: get his voice loading now (~8 s), so the first answer isn't in the fallback voice.
   if (prefs.speak) fetch('/speak', { method: 'POST', body: JSON.stringify({ text: 'Hi.' }) }).catch(() => {});
-  clearTimeout(demoTimer);
-  if (!prefs.demo) return;
-  let i = 0;
-  const step = () => {
-    const name = DEMO_ORDER[i++ % DEMO_ORDER.length];
-    fetch('/event', { method: 'POST', body: JSON.stringify({ session_id: 'demo', ...SAMPLES[name] }) });
-    demoTimer = window.setTimeout(step, demoHold(name));
-  };
-  step();
 }
 
 const api = {
