@@ -17,7 +17,8 @@ if (PORT !== '4848') app.setPath('userData', `${app.getPath('userData')}-${PORT}
 const WIN = { width: 460, height: 760 };   // tall enough for a long reply plus two rows of cards; click-through outside them
 const stateFile = path.join(app.getPath('userData'), 'window.json');
 
-const load = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };
+// demo: the tray's old Demo mode tick, dropped so it isn't saved back forever.
+const load = () => { try { const { demo: _, ...saved } = JSON.parse(fs.readFileSync(stateFile, 'utf8')); return saved; } catch { return {}; } };
 // The ticks the server needs (Show under the notch, Nudges and alerts, Keep Mac awake): all on by default.
 const SERVER_PREFS = ['meetings', 'music', 'water', 'bed', 'health', 'awake'];
 const prefs = { muted: true, speak: false, sessions: true, provider: 'claude', ...Object.fromEntries(SERVER_PREFS.map((k) => [k, true])), ...load() };

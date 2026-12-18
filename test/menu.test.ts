@@ -38,6 +38,11 @@ describe('menu', () => {
     const now = 1_000_000;
     expect(find(menuItems({ ...base, focusEnds: now + 12 * 60_000 }, a, now), 'Stop focus')?.sublabel).toBe('12 min left');
   });
+  it('has no Demo mode (npm run demo does that)', () => {
+    type Item = { label?: string; submenu?: Item[] };
+    const labels = (items: Item[]): string[] => items.flatMap((i) => [i.label ?? '', ...labels(i.submenu ?? [])]);
+    expect(labels(menuItems(base, a))).not.toContain('Demo mode');
+  });
   it('wires clicks to actions', () => {
     find(menuItems(base, a), 'Drink water')!.click!();
     expect(calls.at(-1)).toEqual(['toggle', 'water']);
