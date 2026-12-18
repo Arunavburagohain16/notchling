@@ -99,11 +99,11 @@ describe('tiles from Bash results', () => {
 });
 
 describe('updateCard', () => {
-  const dmg = 'https://github.com/Souravdey777/bob-the-notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg';
+  const dmg = 'https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg';
   it('makes the update tile from the tray news', () => {
     expect(updateCard({ version: '0.0.3', url: dmg, headline: '  Watches  Codex too ' }))
       .toEqual({ id: 'update', kind: 'update', title: 'Bob v0.0.3', url: dmg, note: 'Watches Codex too' });
-    expect(updateCard({ version: '0.0.3', url: 'https://github.com/Souravdey777/bob-the-notchling/releases/tag/v0.0.3' })?.note).toBeUndefined();
+    expect(updateCard({ version: '0.0.3', url: 'https://github.com/Souravdey777/notchling/releases/tag/v0.0.3' })?.note).toBeUndefined();
   });
   it('opens only Bob\'s own releases', () => {
     expect(updateCard({ version: '0.0.3', url: 'https://evil.example/Bob.dmg' })).toBeNull();

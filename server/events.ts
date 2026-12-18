@@ -36,7 +36,7 @@ export interface Card {
 }
 
 /** Bob's own release downloads (the DMG or its release page), the only links an update tile may open. */
-export const RELEASE_URL = /^https:\/\/github\.com\/Souravdey777\/bob-the-notchling\/releases\/(download\/v[\d.]+\/[\w.-]+\.dmg|tag\/v[\d.]+)$/;
+export const RELEASE_URL = /^https:\/\/github\.com\/Souravdey777\/notchling\/releases\/(download\/v[\d.]+\/[\w.-]+\.dmg|tag\/v[\d.]+)$/;
 
 /** The tray's update news (POST /update) -> the update tile, or null if anything in it looks wrong. */
 export function updateCard(body: unknown): Card | null {

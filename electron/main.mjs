@@ -78,7 +78,7 @@ function talk(how = 'talkKey') {
 
 // Updates: no auto-install without a Developer ID. Bob tells you himself (a bubble once per version and an
 // update tile until you install it), with the release's headline, and the tile downloads the DMG directly.
-const RELEASES = 'https://api.github.com/repos/Souravdey777/bob-the-notchling/releases/latest';
+const RELEASES = 'https://api.github.com/repos/Souravdey777/notchling/releases/latest';
 let update = null;   // { version, url, dmg, headline } when GitHub has a newer release
 const newer = (a, b) => {   // is version a newer than b? ("v0.1.0" vs "0.0.1")
   const n = (v) => String(v).replace(/^v/, '').split('.').map((x) => parseInt(x) || 0);

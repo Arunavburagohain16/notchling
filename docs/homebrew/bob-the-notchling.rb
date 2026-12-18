@@ -6,8 +6,8 @@ cask "bob-the-notchling" do
   version "0.0.2"
   sha256 "1dbcfcfb97bd2790a27fcc0d67d736568373d401144ed5e9cc25f8a6c95dd14b"
 
-  url "https://github.com/Souravdey777/bob-the-notchling/releases/download/v#{version}/Bob-the-Notchling-#{version}-arm64.dmg",
-      verified: "github.com/Souravdey777/bob-the-notchling/"
+  url "https://github.com/Souravdey777/notchling/releases/download/v#{version}/Bob-the-Notchling-#{version}-arm64.dmg",
+      verified: "github.com/Souravdey777/notchling/"
   name "Bob the Notchling"
   desc "Furry helper in the notch that watches Claude Code, uses your Mac and talks"
   homepage "https://notchling.souravdey.space/"
