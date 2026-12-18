@@ -30,8 +30,8 @@ const RULES: [RegExp, (m: RegExpExecArray) => MacCommand][] = [
   [/^(?:pause|stop|play|resume)(?: the)?(?: music| song| spotify)?$/, () => ({ cmd: 'music', arg: 'playpause' })],
   [/^(?:next|skip)(?: (?:song|track))?$|^skip (?:this )?(?:song|track)$/, () => ({ cmd: 'music', arg: 'next' })],
   [/^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$/, () => ({ cmd: 'music', arg: 'previous' })],
-  [/^(?:what'?s|what is|who'?s) (?:running )?on port (\d{2,5})$/, (m) => ({ cmd: 'port', port: Number(m[1]) })],
-  [/^(?:kill|stop|free) (?:whatever'?s on |the process on )?port (\d{2,5})$/, (m) => ({ cmd: 'kill_port', port: Number(m[1]) })],
+  [/^(?:what'?s|what is|who'?s) (?:running )?on port (\d{1,5})$/, (m) => ({ cmd: 'port', port: Number(m[1]) })],
+  [/^(?:kill|stop|free) (?:whatever'?s on |the process on )?port (\d{1,5})$/, (m) => ({ cmd: 'kill_port', port: Number(m[1]) })],
 ];
 
 export function macCommand(text: string): MacCommand | undefined {

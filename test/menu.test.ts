@@ -69,7 +69,7 @@ describe('quick mac commands', () => {
     expect(macCommand('empty the trash')).toEqual({ cmd: 'empty_trash' });
     expect(macCommand('Copy the text on screen')).toEqual({ cmd: 'screen_text' });
     expect(macCommand('read the QR code on screen')).toEqual({ cmd: 'screen_qr' });
-    expect(macCommand('port 99999')).toBeUndefined();
+    expect(macCommand('kill port 1')).toEqual({ cmd: 'kill_port', port: 1 });
     expect(macCommand('kill port 99999')).toBeUndefined();
     expect(macCommand('lock the screen and open mail')).toBeUndefined();
   });
