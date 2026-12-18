@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error plain .mjs, no types
+import { menuItems } from '../electron/menu.mjs';
+import { diskFreeGb, memoryFree } from '../server/ambient';
+import { QUIET_AFTER, Work } from '../server/awake';
+
+const prefs = { sessions: true, meetings: true, music: true, water: true, bed: true, health: true, muted: true, speak: false, awake: true, provider: 'gemini', demo: false };
+const base = { version: '0.0.3', listening: true, micMuted: false, visible: true, track: null, focusEnds: 0, prefs, perms: { microphone: true, accessibility: true, screen: false, camera: undefined } };
+const calls: unknown[][] = [];
+const a = new Proxy({}, { get: (_t, k) => (...args: unknown[]) => calls.push([k, ...args]) });
+type Item = { label?: string; sublabel?: string; checked?: boolean; submenu?: Item[]; click?: () => void };
+const find = (items: Item[], label: string): Item | undefined => {
+  for (const i of items) { if (i.label?.startsWith(label)) return i; const s = i.submenu && find(i.submenu, label); if (s) return s; }
+};
+
+describe('menu', () => {
+  it('shows the update and the song only when there is one', () => {
+    expect(find(menuItems(base, a), 'Update')).toBeUndefined();
+    expect(find(menuItems({ ...base, update: { version: '0.0.4', headline: 'x' } }, a), 'Update to v0.0.4')?.sublabel).toBe('x');
+    expect(find(menuItems({ ...base, track: { name: 'Song', artist: 'Band', playing: false } }, a), 'Song · Band')?.submenu?.[0].label).toBe('Play');
+  });
+  it('merges every agent into one tick and names the brain', () => {
+    const items = menuItems(base, a);
+    expect(find(items, 'AI coding sessions')?.checked).toBe(true);
+    expect(find(items, "Bob's brain: Gemini")).toBeDefined();
+    expect(find(items, 'Sound effects')?.checked).toBe(false);   // muted
+  });
+  it('counts only permissions it could check', () => {
+    expect(find(menuItems(base, a), 'Permissions')?.sublabel).toBe('2 of 3 allowed');
+  });
+  it('shows the focus timer counting down', () => {
+    const now = 1_000_000;
+    expect(find(menuItems({ ...base, focusEnds: now + 12 * 60_000 }, a, now), 'Stop focus')?.sublabel).toBe('12 min left');
+  });
+  it('wires clicks to actions', () => {
+    find(menuItems(base, a), 'Drink water')!.click!();
+    expect(calls.at(-1)).toEqual(['toggle', 'water']);
+  });
+});
+
+describe('alerts', () => {
+  it('reads memory and disk', () => {
+    expect(memoryFree('System-wide memory free percentage: 7%')).toBe(7);
+    expect(memoryFree('')).toBe(100);
+    expect(diskFreeGb('Filesystem 1024-blocks Used Available Capacity\n/dev/disk3s1 976490576 900000000 8388608 92% /')).toBe(8);
+  });
+});
+
+describe('keep awake', () => {
+  it('is busy while a session works, and lets go when it ends or goes quiet', () => {
+    const w = new Work();
+    w.note('s1', 'typing', 0);
+    expect(w.busy(1000)).toBe(true);
+    w.note('s1', 'done', 2000);
+    expect(w.busy(2000)).toBe(false);
+    w.note('s2', 'running', 0);
+    expect(w.busy(QUIET_AFTER + 1)).toBe(false);
+  });
+});

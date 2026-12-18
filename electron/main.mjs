@@ -1,7 +1,8 @@
 // Desktop shell: a frameless, transparent, always-on-top window at the top of the screen showing the page
 // (the island), a tray menu, and the same menu on right-click.
-import { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, screen, shell } from 'electron';
-import { spawn } from 'node:child_process';
+import { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, screen, shell, systemPreferences } from 'electron';
+import { execFile, spawn } from 'node:child_process';
+import { menuItems } from './menu.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,15 +18,19 @@ const WIN = { width: 460, height: 760 };   // tall enough for a long reply plus 
 const stateFile = path.join(app.getPath('userData'), 'window.json');
 
 const load = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };
-const prefs = { muted: true, demo: false, speak: false, sessions: true, provider: 'claude', ...load() };
-const save = () => fs.writeFileSync(stateFile, JSON.stringify({ muted: prefs.muted, demo: prefs.demo, speak: prefs.speak, sessions: prefs.sessions, provider: prefs.provider, updateSaid: prefs.updateSaid }));
+// The ticks the server needs (Show under the notch, Nudges and alerts, Keep Mac awake): all on by default.
+const SERVER_PREFS = ['meetings', 'music', 'water', 'bed', 'health', 'awake'];
+const prefs = { muted: true, demo: false, speak: false, sessions: true, provider: 'claude', ...Object.fromEntries(SERVER_PREFS.map((k) => [k, true])), ...load() };
+const save = () => fs.writeFileSync(stateFile, JSON.stringify(prefs));
+const BOB_HOME = process.env.BOB_HOME ?? path.join(os.homedir(), '.bob');
+const post = (route, body) => fetch(`${URL}${route}`, { method: 'POST', body: JSON.stringify(body) });
 
 function place() {
   const { bounds } = screen.getPrimaryDisplay();
   win.setBounds({ x: Math.round(bounds.x + (bounds.width - WIN.width) / 2), y: bounds.y, ...WIN });
 }
 
-let win, tray, focusOn = false; // focus timer runs in the server; not remembered across launches
+let win, tray;
 
 function createWindow() {
   win = new BrowserWindow({
@@ -42,7 +47,7 @@ function createWindow() {
   screen.on('display-metrics-changed', place);
   screen.on('display-added', place);
   screen.on('display-removed', place);
-  win.webContents.on('context-menu', () => Menu.buildFromTemplate(items()).popup({ window: win }));
+  win.webContents.on('context-menu', () => openMenu((m) => m.popup({ window: win })));
   win.webContents.on('did-finish-load', () => { applyPrefs(); setTimeout(tellUpdate, 5000); });   // a reload missed the news
   // The server may still be starting (npm run dev launches both); retry until it answers.
   win.webContents.on('did-fail-load', () => setTimeout(() => win.loadURL(URL), 1000));
@@ -56,7 +61,11 @@ function applyPrefs() {
   win.webContents.executeJavaScript(
     `(window.bobShell = ${JSON.stringify({ muted: prefs.muted, demo: prefs.demo, speak: prefs.speak, sessions: prefs.sessions })}, window.bob?.shell?.())`,
   ).catch(() => {});
-  buildMenu();
+}
+/** The server's half of the ticks (it may still be starting, so retry a few times). */
+function sendSettings(tries = 20) {
+  post('settings', Object.fromEntries(SERVER_PREFS.map((k) => [k, prefs[k]])))
+    .catch(() => { if (tries > 0) setTimeout(() => sendSettings(tries - 1), 1000); });
 }
 
 /** Tray › Thinks with: tell the server (it may still be starting, so retry a few times). */
@@ -64,7 +73,7 @@ function sendProvider(tries = 20) {
   fetch(`${URL}model`, { method: 'POST', body: JSON.stringify({ provider: prefs.provider }) })
     .catch(() => { if (tries > 0) setTimeout(() => sendProvider(tries - 1), 1000); });
 }
-function toggle(key) { prefs[key] = !prefs[key]; save(); applyPrefs(); }
+function toggle(key) { prefs[key] = !prefs[key]; save(); applyPrefs(); if (SERVER_PREFS.includes(key)) sendSettings(); }
 
 /** ⇧⌘Space: hands-free listening on/off (web/main.ts). Tray: the same, or type instead. */
 const TALK = 'CommandOrControl+Shift+Space';
@@ -74,6 +83,28 @@ function talk(how = 'talkKey') {
   app.focus({ steal: true });   // no Dock icon, so macOS won't hand us focus otherwise
   win.focus();
   win.webContents.executeJavaScript(`window.bob?.${how}?.()`).catch(() => {});
+}
+
+// ⌥⇧M: mutes the Mac's microphone for every app (input volume 0), and gives the old level back after.
+const osa = (script) => new Promise((resolve) => execFile('osascript', ['-e', script], (err, out) => resolve(err ? '' : out.trim())));
+const inputVolume = async () => Number(await osa('input volume of (get volume settings)')) || 0;
+async function toggleMic() {
+  const now = await inputVolume();
+  if (now > 0) { prefs.micLevel = now; save(); await osa('set volume input volume 0'); }
+  else await osa(`set volume input volume ${prefs.micLevel || 75}`);
+  post('notice', { bubble: now > 0 ? 'mic muted' : 'mic on' }).catch(() => {});
+}
+
+/** Microphone and camera from macOS itself; Accessibility and screen from the server's helper (they belong to it). */
+function permissions(server = {}) {
+  const media = (kind) => systemPreferences.getMediaAccessStatus(kind) === 'granted';
+  return { microphone: media('microphone'), accessibility: server.accessibility, screen: server.screen, camera: media('camera') };
+}
+const PANES = { microphone: 'Privacy_Microphone', accessibility: 'Privacy_Accessibility', screen: 'Privacy_ScreenCapture', camera: 'Privacy_Camera' };
+async function allow(kind) {
+  // Never asked: macOS's own prompt. Asked and refused: only System Settings can change it.
+  if ((kind === 'microphone' || kind === 'camera') && systemPreferences.getMediaAccessStatus(kind) === 'not-determined') return void systemPreferences.askForMediaAccess(kind);
+  shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${PANES[kind]}`);
 }
 
 // Updates: no auto-install without a Developer ID. Bob tells you himself (a bubble once per version and an
@@ -96,7 +127,6 @@ async function checkUpdate() {
       const dmg = r.assets?.find((a) => a.name.endsWith('.dmg') && a.name.includes(process.arch))?.browser_download_url
         ?? r.assets?.find((a) => a.name.endsWith('.dmg'))?.browser_download_url;
       update = { version: r.tag_name.replace(/^v/, ''), url: r.html_url, dmg: dmg ?? r.html_url, headline: headline(r.body) };
-      buildMenu();
       tellUpdate();
     }
   } catch {}   // offline: try again tomorrow
@@ -111,41 +141,38 @@ async function tellUpdate(tries = 20) {
   } catch { if (tries > 0) setTimeout(() => tellUpdate(tries - 1), 3000); }   // the server is still starting
 }
 
-/** Tray menu and right-click menu: the same items. */
-function items() {
-  const visible = win.isVisible();
-  return [
-    ...(update ? [{ label: `Download update: v${update.version}`, sublabel: update.headline || undefined, click: () => shell.openExternal(update.dmg) }, { type: 'separator' }] : []),
-    { label: 'Listen hands-free (on/off)', accelerator: TALK, click: () => talk() },
-    { label: 'Type to me', click: () => talk('openChat') },
-    // macOS asks once ("Electron" would like to access the microphone); after a No, only Settings can change it.
-    { label: 'Microphone access…', click: () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone') },
-    { type: 'separator' },
-    { label: 'Focus timer (25 + 5 min)', type: 'checkbox', checked: focusOn, click: () => {
-      focusOn = !focusOn;
-      fetch(`${URL}pomodoro`, { method: 'POST', body: JSON.stringify({ on: focusOn }) }).catch(() => {});
-      buildMenu();
-    } },
-    { label: 'Dance!', click: () => fetch(`${URL}event`, { method: 'POST', body: '{"hook_event_name":"BobDance"}' }).catch(() => {}) },
-    { type: 'separator' },
-    // Off by default: text shows instantly, speech starts a moment later (3–5 s with a cloned voice).
-    { label: 'Speak replies (slower)', sublabel: 'Text is instant; his voice starts a moment later', type: 'checkbox', checked: prefs.speak, click: () => toggle('speak') },
-    { label: 'Show Claude Code sessions', sublabel: 'Their tiles on hover and their questions', type: 'checkbox', checked: prefs.sessions, click: () => toggle('sessions') },
-    { label: 'Thinks with', submenu: [
-      ['claude', 'Claude', 'ANTHROPIC_API_KEY in ~/.bob/.env'],
-      ['gemini', 'Gemini', 'GEMINI_API_KEY in ~/.bob/.env'],
-      ['local', 'Local model (stays on this Mac)', 'Ollama or LM Studio running'],
-    ].map(([id, label, sublabel]) => ({ label, sublabel, type: 'radio', checked: prefs.provider === id,
-      click: () => { prefs.provider = id; save(); sendProvider(); buildMenu(); } })) },
-    { label: 'Mute', type: 'checkbox', checked: prefs.muted, click: () => toggle('muted') },
-    { label: 'Demo mode', type: 'checkbox', checked: prefs.demo, click: () => toggle('demo') },
-    { label: 'Open the test lab', click: () => shell.openExternal(`${URL}?lab`) },
-    { type: 'separator' },
-    { label: visible ? 'Hide (the tray icon brings him back)' : 'Show', click: () => { visible ? win.hide() : win.showInactive(); buildMenu(); } },
-    { label: `Quit Bob (v${app.getVersion()})`, role: 'quit' },
-  ];
+const ACTIONS = {
+  update: () => shell.openExternal(update.dmg),
+  listen: () => talk(),
+  type: () => talk('openChat'),
+  ask: (text) => { talk('openChat'); post('chat', { text }).catch(() => {}); },
+  music: (cmd) => post('music', { cmd }).catch(() => {}),
+  mic: toggleMic,
+  focus: (on) => post('pomodoro', { on }).catch(() => {}),
+  toggle,
+  brain: (id) => { prefs.provider = id; save(); sendProvider(); },
+  keys: () => { const env = path.join(BOB_HOME, '.env'); fs.mkdirSync(BOB_HOME, { recursive: true }); if (!fs.existsSync(env)) fs.writeFileSync(env, '# ANTHROPIC_API_KEY=\n# GEMINI_API_KEY=\n'); shell.openPath(env); },
+  allow,
+  dance: () => post('event', { hook_event_name: 'BobDance' }).catch(() => {}),
+  open: (url) => shell.openExternal(url),
+  report: () => shell.openExternal(`https://github.com/Souravdey777/notchling/issues/new?body=${encodeURIComponent(`Bob v${app.getVersion()} · macOS ${os.release()} · ${process.arch}\n\nWhat happened:\n`)}`),
+  log: () => shell.openPath(path.join(BOB_HOME, 'app.log')),
+  lab: () => shell.openExternal(`${URL}?lab`),
+  hide: () => (win.isVisible() ? win.hide() : win.showInactive()),
+};
+/** Tray click and right-click: read what's live (listening, the song, the timer, permissions), then show the menu. */
+async function openMenu(show) {
+  const [listening, mic, now] = await Promise.all([
+    win.webContents.executeJavaScript('window.bob?.handsFree === true').catch(() => false),
+    inputVolume(),
+    fetch(`${URL}now`).then((r) => r.json()).catch(() => ({})),
+  ]);
+  show(Menu.buildFromTemplate(menuItems({
+    version: app.getVersion(), update, listening, micMuted: mic === 0, visible: win.isVisible(),
+    track: now.track ?? null, focusEnds: now.focusEnds ?? 0, prefs, perms: permissions(now.perms),
+  }, ACTIONS)));
 }
-function buildMenu() { tray.setContextMenu(Menu.buildFromTemplate(items())); }
+const trayMenu = () => openMenu((m) => tray.popUpContextMenu(m));
 
 // Click-through everywhere but the island: the page says when the pointer is over it.
 ipcMain.on('hover', (_e, over) => win.setIgnoreMouseEvents(!over, { forward: true }));
@@ -180,9 +207,12 @@ app.whenReady().then(() => {
   app.dock?.hide(); // lives in the island, not the Dock
   tray = new Tray(nativeImage.createFromPath(path.join(import.meta.dirname, 'trayTemplate.png')));
   tray.setToolTip('Bob');
+  tray.on('click', trayMenu);
+  tray.on('right-click', trayMenu);
   createWindow();
-  buildMenu();
   sendProvider();
+  sendSettings();
+  if (!globalShortcut.register('Alt+Shift+M', toggleMic)) console.warn('[bob] ⌥⇧M is taken by another app');
   checkUpdate();
   setInterval(checkUpdate, 24 * 60 * 60 * 1000).unref();
   // Another app may own ⇧⌘Space already; macOS then refuses it without an error, so say so.
