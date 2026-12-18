@@ -1,7 +1,8 @@
-// ?lab (tray › Open the test lab): try every move and tile without Claude Code doing anything.
-// The short list up front is what people test; dev knobs (speed, camera, loop...) sit under More.
+// ?lab (tray › Open the test lab): try what the notch does, feature by feature, without Claude Code,
+// a meeting or a song doing anything. Every button sends the same events the server would, so what you
+// see is the real island: bubbles, tiles, questions. Bob's moves and dev knobs sit under More.
 import * as THREE from 'three';
-import { mapHook, type Card, type State } from '../server/events';
+import { mapHook, type BuddyEvent, type Card, type State } from '../server/events';
 import { SAMPLES } from '../scripts/samples';
 import { ONE_SHOT } from './controller';
 import type { Bob } from './main';
@@ -16,25 +17,27 @@ const MOVES: [string, string][] = [
   ['done', 'done'], ['failed', 'error'], ['dance', 'dance'], ['sleep', ''],
 ];
 
-// A Claude Code session, scripted: [delay before this event (ms), sample].
-const SCENARIOS: [title: string, note: string, steps: [number, string][]][] = [
-  ['Works on a task', 'reads, edits, runs tests, finishes', [[0, 'listening'], [900, 'reading'], [700, 'searching'], [1500, 'typing'],
-    [2500, 'running'], [2000, 'error'], [1800, 'typing'], [2200, 'running'], [2400, 'done']]],
-  ['Asks for your OK', 'a permission request', [[0, 'typing'], [600, 'needs_attention']]],
-  ['Finishes', 'the turn ends', [[0, 'done']]],
-  ['Fails', 'the turn ends in an error', [[0, 'failed_turn']]],
-];
-const MORE_SCENARIOS: typeof SCENARIOS = [
-  ['Burst', '5 reads then an edit', [[0, 'reading'], [80, 'reading'], [80, 'reading'], [80, 'reading'], [80, 'reading'], [80, 'typing']]],
-  ['Priority', 'edit, read, permission', [[0, 'typing'], [100, 'reading'], [100, 'needs_attention']]],
-];
+// Claude Code, scripted: [delay before this hook (ms), sample from scripts/samples.ts or a hook payload].
+type Hook = string | object;
+const TASK: [number, Hook][] = [[0, 'listening'], [900, 'reading'], [700, 'searching'], [1500, 'typing'],
+  [2500, 'running'], [2000, 'error'], [1800, 'typing'], [2200, 'running'], [2400, 'done']];
+const bash = (command: string, extra: object = {}) => ({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, ...extra });
+const TESTS_FAIL: [number, Hook][] = [[0, bash('npm test')], [1500, { ...bash('npm test'), hook_event_name: 'PostToolUseFailure' }], [2500, 'done']];
+const BUILD_FAIL: [number, Hook][] = [[0, bash('npm run build')], [1500, { ...bash('npm run build'), hook_event_name: 'PostToolUseFailure' }], [2500, 'done']];
+const OPENS_PR: [number, Hook][] = [[0, bash('gh pr create --fill')],
+  [1500, { ...bash('gh pr create --fill'), hook_event_name: 'PostToolUse', tool_response: 'https://github.com/you/demo-app/pull/42' }], [1500, 'done']];
 
 // Tiles that aren't sessions, as server/ambient.ts and the update check send them.
-const TILES: [string, () => Card][] = [
-  ['Meeting in 3 min', () => ({ id: 'lab-meeting', kind: 'meeting', title: 'Design review', at: Date.now() + 3 * 60_000, url: 'https://meet.google.com/lab-test' })],
-  ['Focus', () => ({ id: 'lab-focus', kind: 'focus', title: 'Focus', at: Date.now() + 25 * 60_000, held: ['Slack', 'Mail'] })],
-  ['Update', () => ({ id: 'lab-update', kind: 'update', title: 'Bob v9.9.9', url: 'https://github.com/Souravdey777/notchling/releases/tag/v9.9.9', note: 'A test update' })],
-];
+const in3 = () => Date.now() + 3 * 60_000;
+const CARDS: Record<string, () => Card> = {
+  meeting: () => ({ id: 'lab-meeting', kind: 'meeting', title: 'Design review', at: in3(), url: 'https://meet.google.com/lab-test' }),
+  meetingNow: () => ({ id: 'lab-meeting', kind: 'meeting', title: 'Design review', at: Date.now() + 40_000, url: 'https://meet.google.com/lab-test' }),
+  focus: () => ({ id: 'lab-focus', kind: 'focus', title: 'Focus', at: Date.now() + 25 * 60_000, held: [] }),
+  held: () => ({ id: 'lab-focus', kind: 'focus', title: 'Held back', held: ['water break', '♪ Midnight City — M83'] }),
+  playing: () => ({ id: 'music', kind: 'music', title: 'Midnight City', note: 'M83', playing: true, url: 'Spotify' }),
+  paused: () => ({ id: 'music', kind: 'music', title: 'Midnight City', note: 'M83', playing: false, url: 'Spotify' }),
+  update: () => ({ id: 'lab-update', kind: 'update', title: 'Bob v9.9.9', url: 'https://github.com/Souravdey777/notchling/releases/tag/v9.9.9', note: 'A test update' }),
+};
 
 const CSS = `
 body.lab { background: #1c1c1e; color: #fff; }
@@ -80,7 +83,6 @@ export function lab(m: Bob) {
   };
   const panel = el('div', { id: 'lab' });
   document.body.append(panel);
-  const card = (title: string, ...kids: Node[]) => panel.appendChild(el('div', { className: 'card' }, el('h2', { textContent: title }), ...kids));
   const button = (text: string, click: () => void, tint?: string) => {
     const b = el('button', { onclick: click }, ...(tint !== undefined ? [el('i')] : []), text);
     if (tint) b.style.setProperty('--c', tint);
@@ -98,10 +100,25 @@ export function lab(m: Bob) {
   panel.append(el('div', { className: 'card now' }, dot, name, clock));
 
   const PROJECT = '/lab/demo-app';   // a folder name, so the session gets a tile under the island
-  const fire = (sample: string) => {
-    const ev = mapHook({ session_id: 'lab', cwd: PROJECT, ...(SAMPLES[sample] as object) });
+  const fire = (hook: Hook, session = 'lab', cwd = PROJECT) => {
+    const ev = mapHook({ session_id: session, cwd, ...(typeof hook === 'string' ? SAMPLES[hook] : hook) as object });
     if (ev) m.handle(ev);
   };
+  // The island opens its tiles on hover; the lab keeps it open (More › Options) so you see them at once.
+  let pinned = true;
+  const pin = () => { if (pinned) document.getElementById('island')!.dispatchEvent(new PointerEvent('pointerenter')); };
+  let timers: number[] = [];
+  /** Runs steps one after another: [delay before it (ms), what to do]. A new run stops the last one. */
+  const run = (steps: [number, () => void][]) => {
+    timers.forEach(clearTimeout);
+    m.hold(null);
+    let at = 0;
+    timers = steps.map(([delay, f]) => window.setTimeout(() => { f(); pin(); }, (at += delay) / m.time.speed));
+  };
+  const hooks = (steps: [number, Hook][], session = 'lab', cwd = PROJECT) => run(steps.map(([d, h]) => [d, () => fire(h, session, cwd)]));
+  const send = (ev: BuddyEvent) => () => m.handle(ev);
+  const amb = (ev: Omit<BuddyEvent, 'session'>) => send({ session: 'ambient', ...ev });
+  const tile = (name: string) => amb({ card: CARDS[name]() });
 
   // Moves: one tap plays it; Loop (under More) keeps it going.
   let loop = false;
@@ -119,31 +136,128 @@ export function lab(m: Bob) {
     return b;
   }));
 
-  let timers: number[] = [];
-  const scenarios = (list: typeof SCENARIOS) => el('div', { className: 'rows' }, ...list.map(([title, note, steps]) =>
-    el('button', {
-      onclick: () => {
-        timers.forEach(clearTimeout);
-        m.hold(null);
-        let at = 0;
-        timers = steps.map(([delay, sample]) => window.setTimeout(() => fire(sample), (at += delay) / m.time.speed));
-      },
-    }, title, el('small', { textContent: note }))));
+  // What the island asks the server to do, the lab answers itself, the way the server would: nothing in it
+  // opens System Settings, plays your music, opens a link or answers a task that isn't running.
+  const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }));
+  const realFetch = window.fetch.bind(window);
+  let playing = true;
+  window.fetch = (input, init) => {
+    const path = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url;
+    const body = (() => { try { return JSON.parse(String(init?.body ?? '{}')); } catch { return {}; } })();
+    if (path === '/confirm') {
+      run([[0, send({ session: 'hands', state: 'working', bubble: body.approved ? 'thanks, going ahead' : 'ok, not doing that' })],
+        [1500, send({ session: 'hands', state: 'done', ended: true, bubble: body.approved ? 'Sent the email to Sam' : 'Didn’t send it', project: 'Mail' })]]);
+      return json({});
+    }
+    if (path === '/setup') {
+      run([[600, send({ session: 'hands', state: 'needs_attention', bubble: 'I need two permissions first', setup: { accessibility: true, screen: true } })],
+        [1200, send({ session: 'hands', state: 'working', bubble: 'all set, on it' })],
+        [1500, send({ session: 'hands', state: 'done', ended: true, bubble: 'Ready to use your Mac', project: 'System Settings' })]]);
+      return json({});
+    }
+    if (path === '/music') {
+      playing = body.cmd === 'play' ? true : body.cmd === 'pause' ? false : !playing;
+      return json({ track: { app: 'Spotify', name: 'Midnight City', artist: 'M83', playing } });
+    }
+    if (path === '/focus') { m.handle({ session: 'ambient', bubble: `would open ${body.url ?? 'the app'}` }); return json({}); }
+    return realFetch(input, init);
+  };
 
-  card('Claude Code', scenarios(SCENARIOS), el('div', { className: 'hint', textContent: 'Hover the island to see the session’s tile.' }));
-  card('Tiles', el('div', { className: 'chips' },
-    ...TILES.map(([label, make]) => button(label, () => m.handle({ session: 'ambient', card: make() }))),
-    button('Clear', () => { for (const [, make] of TILES) m.handle({ session: 'ambient', uncard: make().id }); })));
-  card('Moves', moves(MOVES));
+  // A feature: a heading, then one row per thing it does.
+  const feature = (title: string, rows: [label: string, note: string, go: () => void][], hint?: string) =>
+    panel.appendChild(el('div', { className: 'card' }, el('h2', { textContent: title }),
+      el('div', { className: 'rows' }, ...rows.map(([label, note, go]) => el('button', { onclick: go }, label, el('small', { textContent: note })))),
+      ...(hint ? [el('div', { className: 'hint', textContent: hint })] : [])));
+  const once = (f: () => void) => () => run([[0, f]]);
+  const ask = (text: string, extra: Partial<BuddyEvent> = {}) => once(send({ session: 'hands', state: 'needs_attention', bubble: text, ...extra }));
+
+  feature('Claude Code sessions', [
+    ['Works on a task', 'reads, edits, runs tests, finishes: a tile shows what it is doing', () => hooks(TASK)],
+    ['Asks for your OK', 'a permission request: Bob waves and the island asks', () => hooks([[0, 'typing'], [600, 'needs_attention']])],
+    ['Waits for your answer', 'a question from Claude Code', () => hooks([[0, { hook_event_name: 'Notification' }]])],
+    ['Tests fail', 'the tile turns into “Tests failed”', () => hooks(TESTS_FAIL)],
+    ['Build fails', 'the tile turns into “Build failed”', () => hooks(BUILD_FAIL)],
+    ['Opens a pull request', 'the tile links to the PR', () => hooks(OPENS_PR)],
+    ['Fails', 'the turn ends in an error', () => hooks([[0, 'failed_turn']])],
+    ['Three at once', 'three projects working side by side', () => run([
+      [0, () => fire({ hook_event_name: 'UserPromptSubmit', prompt: 'Fix the login bug' }, 'lab-1', '/lab/web')],
+      [300, () => fire('typing', 'lab-1', '/lab/web')],
+      [300, () => fire({ hook_event_name: 'UserPromptSubmit', prompt: 'Rate-limit /chat' }, 'lab-2', '/lab/api')],
+      [300, () => fire('running', 'lab-2', '/lab/api')],
+      [300, () => fire({ hook_event_name: 'UserPromptSubmit', prompt: 'Write the release notes' }, 'lab-3', '/lab/docs')],
+      [300, () => fire('reading', 'lab-3', '/lab/docs')]])],
+  ]);
+
+  feature('Other AI agents', [
+    ['Codex works', 'found by its process: a tile while it uses the CPU', once(send({ session: 'agent:Codex:/lab/api', state: 'working', title: 'Codex', project: 'api' }))],
+    ['Cursor finishes', 'its process went quiet', once(send({ session: 'agent:Cursor:/lab/web', state: 'done', title: 'Cursor', project: 'web' }))],
+  ]);
+
+  feature('Bob on your Mac', [
+    ['Does a task', 'opens an app and works through the steps', () => {
+      const task = 'find Jev in Contacts';
+      const w = (step: number, doing: string) => send({ session: 'hands', state: 'working', work: { task, step, doing } });
+      run([[0, send({ session: 'hands', state: 'working', bubble: 'on it', work: { task, step: 0, doing: 'Thinking' } })],
+        [1200, w(1, 'Opening Contacts')], [1500, w(2, 'Typing “Jev” in Search')], [1500, w(3, 'Reading the results')],
+        [1500, send({ session: 'hands', work: null, state: 'done', ended: true, bubble: 'Found Jev Patel', project: 'Contacts', meta: '3 steps' })]]);
+    }],
+    ['Asks before acting', 'Allow / Cancel, or say yes or no', ask('May I send the email to Sam?', { confirm: 'lab-test' })],
+    ['Needs permissions', 'the checklist that ticks as you allow them', ask('I need two permissions first', { setup: { accessibility: true, screen: false } })],
+    ['Answers instantly', 'a quick command, no model', once(send({ session: 'hands', state: 'done', ended: true, bubble: 'Wi-Fi is on', icon: 'bolt' }))],
+  ]);
+
+  feature('Talk to Bob', [
+    ['Open the chat', 'the box to type to him', () => m.openChat()],
+    ['He answers', 'a reply streams in', () => {
+      const words = 'Your next meeting is the design review at 3. Want me to start a focus block until then?'.split(' ');
+      run([[0, send({ session: 'bob', state: 'working', reply: { text: '' } })],
+        ...words.map((w, i) => [i ? 90 : 900, send({ session: 'bob', reply: { text: (i ? ' ' : '') + w } })] as [number, () => void]),
+        [200, send({ session: 'bob', reply: { done: true } })]]);
+    }],
+  ]);
+
+  feature('Music', [
+    ['A song plays', 'its tile, pink while playing', once(() => { playing = true; tile('playing')(); })],
+    ['Paused', 'the same tile, grey', once(() => { playing = false; tile('paused')(); })],
+    ['The song changes', 'a bubble with the new one', once(amb({ bubble: '♪ Midnight City — M83' }))],
+  ], 'Click the tile to play or pause it.');
+
+  feature('Meetings', [
+    ['In 3 minutes', 'a reminder and a tile you click to join', once(() => { tile('meeting')(); amb({ bubble: 'Design review in 3', icon: 'clock' })(); })],
+    ['Starting now', 'the tile jumps to the top', once(tile('meetingNow'))],
+    ['Camera check', 'your camera for 15 s, before the call', once(amb({ mirror: true, bubble: 'camera check' }))],
+  ]);
+
+  feature('Focus', [
+    ['Focus on', '25 minutes; only meetings get through', once(() => { amb({ bubble: 'focus · 25 min' })(); tile('focus')(); })],
+    ['Focus over', 'a “Held back” tile with what it kept quiet', once(() => { tile('held')(); amb({ bubble: 'break · 5 min', icon: 'figure' })(); })],
+  ]);
+
+  feature('Reminders and warnings', [
+    ['Water break', 'every 45 active minutes', once(amb({ bubble: 'water break', icon: 'glass' }))],
+    ['Bedtime', 'after midnight', once(amb({ bubble: 'it’s 1am… bed?', icon: 'moon' }))],
+    ['Battery low', 'at 10% and below', once(amb({ bubble: 'battery 9%' }))],
+    ['Memory tight', 'under 10% free', once(amb({ bubble: 'memory’s tight' }))],
+    ['Disk almost full', 'under 10 GB left', once(amb({ bubble: 'disk almost full · 7 GB left' }))],
+  ]);
+
+  feature('Bob himself', [
+    ['An update is out', 'a tile that downloads it', once(tile('update'))],
+    ['Dance!', 'tray › Make Bob dance', () => hooks([[0, 'dance']])],
+  ]);
+
+  panel.appendChild(el('div', { className: 'card' }, el('div', { className: 'chips' },
+    button('Clear tiles', () => { timers.forEach(clearTimeout); for (const id of ['lab-meeting', 'lab-focus', 'music', 'lab-update']) m.handle({ session: 'ambient', uncard: id }); }),
+    button('Calm Bob', () => { timers.forEach(clearTimeout); m.hold(null); m.play('idle'); }))));
 
   // Rarely needed: everything else, folded away.
   const more = panel.appendChild(el('details', { className: 'card' }, el('summary', { textContent: 'More' })));
   const sub = (title: string, ...kids: Node[]) => more.append(el('h2', { textContent: title }), ...kids);
+  sub("Bob's moves", moves(MOVES));
   more.append(check('Loop the chosen move', false, (on) => {
     loop = on;
     if (!on) { m.hold(null); for (const b of moveButtons.values()) b.classList.remove('on'); }
   }));
-  sub('More sessions', scenarios(MORE_SCENARIOS));
 
   const speedLabel = el('span', { textContent: '1.00×' });
   const speed = el('input', { type: 'range', min: '0.1', max: '1', step: '0.05', value: '1', ariaLabel: 'Animation speed' });
@@ -166,6 +280,7 @@ export function lab(m: Bob) {
   }))));
 
   sub('Options',
+    check('Keep the island open', true, (on) => { pinned = on; }),
     check('Listen to live Claude Code events', false, (on) => m.setListen(on)),
     check('Reduced motion', matchMedia('(prefers-reduced-motion: reduce)').matches, (on) => m.setReduced(on)),
     check('Sound', false, (on) => { m.prefs.muted = !on; }),
