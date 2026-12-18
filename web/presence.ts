@@ -139,8 +139,8 @@ export class Presence {
     // Claude Code at work (not his hands: they have their own card). A question needing you opens the card instead.
     const busy = this.sessionsOn ? [...this.sessions.entries()].filter(([id, s]) => id !== 'hands' && s.project
       && (s.state === 'working' || s.state === 'listening') && clock() - s.last < QUIET_FOR) : [];
-    if (busy.length === 1) return { text: busy[0][1].project!, meta: 'working', icon: 'pencil', tint: '#64d2ff' };
-    if (busy.length) return { text: `${busy.length} sessions`, meta: 'working', icon: 'pencil', tint: '#64d2ff' };
+    if (busy.length === 1) return { text: busy[0][1].project!, icon: 'pencil', tint: '#64d2ff' };   // the pencil says working: no word for it, the ear is narrow
+    if (busy.length) return { text: `${busy.length} sessions`, icon: 'pencil', tint: '#64d2ff' };
     if (music?.playing) return { text: music.note ? `${music.title} — ${music.note}` : music.title, icon: 'note', tint: '#ff375f' };
   }
 
