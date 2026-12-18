@@ -9,7 +9,7 @@ import { Face, PRESETS } from './face';
 import type { BuddyEvent, State } from '../server/events';
 import { DEMO_ORDER, SAMPLES, demoHold } from '../scripts/samples';
 import { Presence } from './presence';
-import { fillBubble } from './bubble';
+import { fillBubble, scrollIfLong } from './bubble';
 import { chime } from './sound';
 import { Speaker, record } from './voice';
 
@@ -120,7 +120,9 @@ const BAR = Math.max(32, menuBar), NOTCH = menuBar >= 32 ? 200 : 0;
 island.style.setProperty('--bar', `${BAR}px`);
 island.style.setProperty('--notch', `${NOTCH}px`);
 island.classList.toggle('floating', !NOTCH);
-let liveUntil = 0, zzz = false;
+let liveUntil = 0, zzz = false, liveKey = '';   // liveKey: the lasting line on show ('' = a message)
+// The right ear's widest: what the window (electron/main.mjs, 460 px) leaves beside the notch, or the left ear without one.
+const EAR_MAX = Math.min(260, NOTCH ? (innerWidth - NOTCH) / 2 : innerWidth - BAR - 12);
 const sessionColor = (id = '') => {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -132,6 +134,8 @@ let liveAtCursor = false;
 function say(text: string, session?: string, sticky = false, state?: State, meta?: string, icon?: BuddyEvent['icon']) {
   zzz = state === 'sleep';
   fillBubble(live, text, sessionColor(session), state, meta, icon);
+  scrollIfLong(live, EAR_MAX - 42);
+  liveKey = '';
   if (state) island.dataset.state = state;
   liveUntil = sticky ? Infinity : performance.now() + 4000;
   // Desktop work (his hands) shows beside his cursor (native/hands.swift); everything else stays in the island.
@@ -191,19 +195,31 @@ function layout() {
   workBox.hidden = !work || !!attn;
   const tall = !!attn || !workBox.hidden || !chatBox.hidden;
   // The status line (done, opened Safari...) always shows in the island; his hands' also shows by the cursor.
-  const showLive = !tall && (performance.now() < liveUntil || zzz);
+  // Between messages the right ear keeps what lasts: a meeting about to start, the focus timer, the song playing.
+  const message = performance.now() < liveUntil && !zzz;
+  const lasting = message ? undefined : presence.status();
+  if (lasting) {
+    const key = `${lasting.icon}|${lasting.text}|${lasting.meta}`;
+    if (key !== liveKey) {
+      fillBubble(live, lasting.text, '', undefined, lasting.meta, lasting.icon);
+      live.querySelector<HTMLElement>('.badge')!.style.setProperty('--tint', lasting.tint);
+      scrollIfLong(live, EAR_MAX - 42);
+      liveKey = key;
+    }
+  } else if (liveKey && !message) { liveKey = ''; if (zzz) say('zzz', undefined, true, 'sleep'); }   // the song stopped while he dozes
+  const showLive = !tall && (message || zzz || !!lasting);
   island.classList.toggle('tall', tall);
   island.classList.toggle('live', showLive);
   island.classList.toggle('idle', !tall && !showLive);
   island.classList.toggle('attn', !!attn);
   island.classList.toggle('working', !workBox.hidden);
   cursorWanted();
-  document.body.classList.toggle('hint-on', islandHover && !tall && !showLive);
+  document.body.classList.toggle('hint-on', islandHover && !tall && !message);
   const panel = island.querySelector<HTMLElement>('.panel')!;
   // Right ear: the status line (badge 16 + gap 6 + text + padding 20); empty at rest.
   const tx = live.querySelector<HTMLElement>('.tx');
   const meta = live.querySelector<HTMLElement>('.meta');
-  const right = showLive ? Math.min(260, 42 + (tx?.scrollWidth ?? 0) + (meta ? meta.scrollWidth + 8 : 0)) : 0;
+  const right = showLive ? Math.min(EAR_MAX, 42 + (tx?.scrollWidth ?? 0) + (meta ? meta.scrollWidth + 8 : 0)) : 0;
   // With a notch the ears match, so it stays centred over the camera; without one the pill just hugs its content.
   const width = tall ? 420 : NOTCH ? NOTCH + 2 * Math.max(BAR, right) : BAR + Math.max(BAR / 2, right);
   island.style.setProperty('--w', `${width}px`);

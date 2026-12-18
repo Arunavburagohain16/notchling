@@ -129,6 +129,16 @@ export class Presence {
     this.render();
   }
 
+  /** What stays in the right ear between messages: a meeting about to start, the focus timer, the song playing. */
+  status(): { text: string; meta?: string; icon: 'clock' | 'timer' | 'note'; tint: string } | undefined {
+    const ms = clock() * 1000, mins = (at = ms) => Math.max(0, Math.round((at - ms) / 60_000));
+    const c = (kind: Card['kind']) => [...this.cards.values()].find((x) => x.kind === kind);
+    const meeting = c('meeting'), focus = c('focus'), music = c('music');
+    if (meeting?.at && ms < meeting.at + 10 * 60_000) return { text: meeting.title, meta: mins(meeting.at) ? `in ${mins(meeting.at)}m` : 'now', icon: 'clock', tint: '#ff9f0a' };
+    if (focus?.at) return { text: focus.title, meta: `${mins(focus.at)}m left`, icon: 'timer', tint: '#bf5af2' };
+    if (music?.playing) return { text: music.note ? `${music.title} — ${music.note}` : music.title, icon: 'note', tint: '#ff375f' };
+  }
+
   /** True while some session is waiting for you (the bubble stays up until then). */
   get isWaiting() { return this.waiting !== undefined && (this.sessionsOn || this.waiting === 'hands'); }
 

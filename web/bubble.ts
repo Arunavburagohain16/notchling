@@ -19,6 +19,8 @@ const NAMED = {
   glass: 'M7 5h10l-1.2 14h-7.6zM7.4 9.5h9.2',                               // water break
   figure: 'M12 5.5h.01M7 9l5 1.5L17 9M12 10.5V15l-2.5 4.5M12 15l2.5 4.5',  // stretch break
   moon: 'M18.5 14.5A7 7 0 0 1 9.5 5.5a7 7 0 1 0 9 9z',                      // bedtime
+  note: 'M9.5 17V6.5l9-2V15M9.5 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM18.5 15a2 2 0 1 1-4 0 2 2 0 0 1 4 0z', // the song playing
+  timer: 'M12 20a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12 9.5V13M10 3.5h4',      // focus
 };
 // Working: the bubble's first word says what kind of work, so the icon follows it (pencil otherwise).
 const WORK: [RegExp, string][] = [
@@ -31,6 +33,7 @@ const iconFor = (text: string, state?: State, icon?: keyof typeof NAMED) => icon
   : (state && ICONS[state]) || 'M12 12h.01';
 
 /** Message = coloured badge (session colour, state icon) + text (+ small grey meta). Text goes in via textContent, never HTML. */
+export type BubbleIcon = keyof typeof NAMED;
 export function fillBubble(el: HTMLElement, text: string, color: string, state?: State, meta?: string, icon?: keyof typeof NAMED) {
   const badge = document.createElement('span');
   badge.className = 'badge';
@@ -43,7 +46,18 @@ export function fillBubble(el: HTMLElement, text: string, color: string, state?:
   badge.append(svg);
   const tx = document.createElement('span');
   tx.className = 'tx';
-  tx.textContent = text;
+  tx.append(Object.assign(document.createElement('span'), { textContent: text }));
   el.replaceChildren(badge, tx);
   if (meta) el.append(Object.assign(document.createElement('small'), { className: 'meta', textContent: meta }));
+}
+
+/** Text wider than maxWidth scrolls to its end and back (index.html .tx.scroll) instead of being cut off. */
+export function scrollIfLong(el: HTMLElement, maxWidth: number) {
+  const tx = el.querySelector<HTMLElement>('.tx'), inner = tx?.firstElementChild as HTMLElement | null;
+  if (!tx || !inner) return;
+  const meta = el.querySelector<HTMLElement>('.meta');
+  const over = inner.offsetWidth - (maxWidth - (meta ? meta.offsetWidth + 8 : 0));
+  tx.classList.toggle('scroll', over > 0);
+  tx.style.setProperty('--shift', `${-Math.max(0, over)}px`);
+  tx.style.setProperty('--scroll-s', `${Math.max(4, over / 25 + 3)}s`);   // ~25 px/s, plus the pauses at each end
 }
