@@ -315,7 +315,7 @@ function cancelListening() {
   if (recording) { recording.cancelled = true; recording.stop(); }
 }
 /** Back to rest once the current state has had its minimum show; queued sooner, the controller drops it as stale. */
-const rest = (from: State) => window.setTimeout(() => { if (!forced && anim.current === from) play(anim.base); }, MIN_SHOW * 1000);
+const rest = (from: State) => window.setTimeout(() => { if (!forced && anim.current === from) play('idle'); }, MIN_SHOW * 1000);
 async function send(text: string, spoken = false) {
   spokenTurn = spoken && prefs.speak;   // tray › Speak replies ("speak" in config.json without the app)
   chatHeard.textContent = text;
@@ -492,7 +492,7 @@ function onReply(ev: BuddyEvent) {
       cursorLinger = Math.min(40_000, Math.max(5000, chatReply.textContent.length * 65));
     }
     replied?.();
-    rest('thinking');
+    rest('working');
     if (spokenTurn) {
       speaker.flush();
       // Your turn again: listen as soon as he's finished saying it.
@@ -509,7 +509,6 @@ function handle(ev: BuddyEvent) {
   if (ev.session === 'bob') return onReply(ev);   // his own chat, not a Claude Code session
   if (ev.work !== undefined) showWork(ev.work);
   if (ev.work !== undefined && !ev.state && !ev.bubble) return;   // a progress line only
-  if (ev.base) anim.setBase(ev.base, now);
   const ambient = ev.session === 'ambient';      // server/ambient.ts: not a Claude Code session
   if (ev.dictate) return dictate(ev.dictate);
   if (ev.mirror) cameraCheck();
@@ -577,7 +576,7 @@ let lastFrame = 0, frames = 0, fpsSince = 0;
 renderer.setAnimationLoop(() => {
   const real = clock.getElapsedTime();
   // 60 fps cap (ProMotion screens would give 120); calm idle needs only 30. Hidden windows get no frames.
-  const calm = (anim.current === 'idle' || anim.current === 'sleep' || anim.current === 'sit') && anim.fade(time.now) === 1;
+  const calm = (anim.current === 'idle' || anim.current === 'sleep') && anim.fade(time.now) === 1;
   if (real - lastFrame < 1 / (calm ? 30 : 60) - 0.002) return;
   if (!time.paused) time.now += Math.min(real - lastFrame, 0.5) * time.speed; // cap: no jump after being hidden
   lastFrame = real;

@@ -14,11 +14,11 @@ const SCREEN = H - TOP - BEZEL - EDGE;
 const FPS = 30;
 
 const task = 'text Jev that I’m on my way';
-const work = (step, doing) => ({ session: 'hands', state: 'typing', work: { task, step, doing } });
+const work = (step, doing) => ({ session: 'hands', state: 'working', work: { task, step, doing } });
 // [seconds from start, what happens]
 const STORY = [
-  [0.0, { session: 's1', project: 'notchling', title: 'Fix dictation test', state: 'typing', bubble: 'editing voice.ts' }],
-  [0.0, { session: 's2', project: 'api', title: 'Rate-limit /chat', state: 'running', bubble: 'running npm test' }],
+  [0.0, { session: 's1', project: 'notchling', title: 'Fix dictation test', state: 'working', bubble: 'editing voice.ts' }],
+  [0.0, { session: 's2', project: 'api', title: 'Rate-limit /chat', state: 'working', bubble: 'running npm test' }],
   [0.0, { session: 's3', project: 'site', title: 'Island polish', state: 'done', bubble: 'done ✓', badge: { kind: 'pr', text: 'PR ready' } }],
   [1.2, 'hover'],
   [4.4, 'leave'],

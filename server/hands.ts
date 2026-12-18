@@ -384,7 +384,7 @@ async function setup(info: Info, report: Report, signal: AbortSignal): Promise<I
     info = { ...info, ...(await act<Info>('info')) };
     if (`${info.accessibility}${info.screen}` !== was) show();
   }
-  report({ session: 'hands', state: 'thinking', bubble: 'all set, on it', setup: { accessibility: true, screen: true } });
+  report({ session: 'hands', state: 'working', bubble: 'all set, on it', setup: { accessibility: true, screen: true } });
   watchFnAgain();
   return info;
 }
@@ -448,7 +448,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       return { state: 'done', notes: ['Done.'] };
     }
 
-    say('thinking', 'on it');
+    say('working', 'on it');
     const claude = provider() === 'claude';
     if (claude) client ??= new Anthropic();
     const STRONG = (provider() === 'claude' && process.env.BOB_HANDS_MODEL) || models().strong;   // the fast model lost its way on multi-step tasks
@@ -485,7 +485,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       const did: Did[] = [];
       if (!claude) {   // Gemini or the local model: one reply, then its actions in order
         const r = await complete({ model, system: SYSTEM, messages: [{ role: 'user', content: asParts(content) }], tools: PLAIN_TOOLS, maxTokens: 2048, signal: ac.signal });
-        if (r.text) { const t = keepPlan(r.text); if (t) { notes.push(t); say('typing', t); } }
+        if (r.text) { const t = keepPlan(r.text); if (t) { notes.push(t); say('working', t); } }
         console.log(`[bob] hands step ${step} ${model}: ${r.calls.length} actions, ${needShot ? 'screenshot' : 'no screenshot'}, ${elements.length} elements`);
         if (!r.calls.length) return { state: 'done', notes };
         did.push(...await perform(r.calls, ctx));
@@ -498,7 +498,7 @@ export async function runTask(task: string, report: Report): Promise<Outcome> {
       }, { signal: ac.signal });
       let queue = Promise.resolve();
       stream.on('contentBlock', (b) => {
-        if (b.type === 'text' && b.text.trim()) { const t = keepPlan(b.text.trim()); if (t) { notes.push(t); say('typing', t); } }
+        if (b.type === 'text' && b.text.trim()) { const t = keepPlan(b.text.trim()); if (t) { notes.push(t); say('working', t); } }
         if (b.type !== 'tool_use') return;
         queue = queue.then(async () => {
           if (!did.some((d) => d.failed)) did.push(...await perform([b], ctx));
@@ -565,7 +565,7 @@ async function perform(calls: { id: string; name: string; input: unknown }[], ct
           const ok = await ask(input.question, report, signal);
           ctx.granted.n = ok ? 1 : 0;
           did.risk = riskLine(c.name, input, false, ok);
-          report({ session: 'hands', state: 'thinking', bubble: ok ? 'thanks, going ahead' : 'ok, not doing that' });
+          report({ session: 'hands', state: 'working', bubble: ok ? 'thanks, going ahead' : 'ok, not doing that' });
           did.line = `asked "${input.question}": ${ok ? 'the user allowed it' : 'the user said no, do not do it'}`;
           break;
         }
@@ -663,7 +663,7 @@ ${ctx.history.forRisk() || '(none)'}`;
     verdict = d.consequential ? { ask: d.question } : { allow: true };
   }
   if ('refuse' in verdict) {
-    ctx.report({ session: 'hands', state: 'thinking', bubble: verdict.refuse });
+    ctx.report({ session: 'hands', state: 'working', bubble: verdict.refuse });
     return verdict.refuse;
   }
   if (behind) {   // his own ask_user can't stand in for this one: it may not have named the window
@@ -674,7 +674,7 @@ ${ctx.history.forRisk() || '(none)'}`;
   if ('ask' in verdict) {
     if (ctx.granted.n > 0) { ctx.granted.n--; return; }   // you just allowed this when he asked himself
     const ok = await ask(verdict.ask, ctx.report, ctx.signal);
-    ctx.report({ session: 'hands', state: 'thinking', bubble: ok ? 'thanks, going ahead' : 'ok, not doing that' });
+    ctx.report({ session: 'hands', state: 'working', bubble: ok ? 'thanks, going ahead' : 'ok, not doing that' });
     if (!ok) return 'the user said no; do not try it another way';
   }
 }
@@ -713,14 +713,14 @@ export async function useTool(block: Anthropic.ToolUseBlock, report: Report): Pr
     if (block.name === 'look_at_screen') return result([image(await screenshot())]);
     if (block.name === 'use_computer') {
       const out = await runTask((block.input as { task: string }).task, report);
-      report({ session: 'hands', state: out.state === 'done' ? 'done' : 'failed_turn', bubble: out.notes.at(-1) ?? out.state, project: taskApp || undefined,
+      report({ session: 'hands', state: out.state === 'done' ? 'done' : 'failed', bubble: out.notes.at(-1) ?? out.state, project: taskApp || undefined,
         meta: stepsTaken ? `${stepsTaken} step${stepsTaken > 1 ? 's' : ''}` : undefined });
       return result(JSON.stringify({ state: out.state, notes: out.notes.slice(-6) }));
     }
     return result(`Unknown tool ${block.name}`, true);
   } catch (e) {
     if (!(e instanceof HandsError)) console.error('[bob] hands failed:', e);
-    report({ session: 'hands', state: 'error', bubble: e instanceof HandsError ? 'I need a hand with setup' : "my hands didn't work" });
+    report({ session: 'hands', state: 'failed', bubble: e instanceof HandsError ? 'I need a hand with setup' : "my hands didn't work" });
     return result(e instanceof HandsError ? e.message : 'Something went wrong with my hands.', true);
   }
 }

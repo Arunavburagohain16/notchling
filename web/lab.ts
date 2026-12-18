@@ -8,11 +8,8 @@ import type { Bob } from './main';
 
 // Lab buttons -> the sample hook payload that produces them (so bubbles go through the real mapping).
 const STATES: [label: string, sample: string][] = [
-  ['idle', ''], ['listening', 'listening'], ['reading', 'reading'], ['searching', 'searching'],
-  ['typing', 'typing'], ['running', 'running'], ['thinking', 'thinking'], ['error', 'error'],
-  ['needs attention', 'needs_attention'], ['done', 'done'], ['failed turn', 'failed_turn'], ['dance', 'dance'],
-  ['sleep', ''], ['sit', ''], ['worried', ''], ['hot', ''], ['bop', ''],
-  ['meeting', ''], ['drink', ''], ['stretch', ''], ['yawn', ''],
+  ['idle', ''], ['listening', 'listening'], ['working', 'typing'], ['needs attention', 'needs_attention'],
+  ['done', 'done'], ['failed', 'error'], ['sleep', ''], ['dance', 'dance'],
 ];
 
 // Scripted sequences: [delay before this event (ms), sample name].

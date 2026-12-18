@@ -65,7 +65,7 @@ function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
     if (!text) return res.writeHead(400).end();
     if (isBusy()) return res.writeHead(409).end();
     res.writeHead(202, { 'Content-Type': 'application/json' }).end('{}');
-    broadcast({ session: 'bob', state: 'thinking', reply: { text: '' } });
+    broadcast({ session: 'bob', state: 'working', reply: { text: '' } });
     // "lock the screen", "kill port 3000", "next song": done here, no model.
     const mac = macCommand(text);
     if (mac) {
@@ -86,7 +86,7 @@ function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
       );
       return;
     }
-    const now = describeNow([...activity.values()], ambient.base(), new Date());
+    const now = describeNow([...activity.values()], ambient.mood(), new Date());
     chat(text, now, (t) => broadcast({ session: 'bob', reply: { text: t } }), broadcast)
       .then(() => broadcast({ session: 'bob', reply: { done: true } }));
   });
@@ -333,7 +333,6 @@ function handlePomodoro(req: http.IncomingMessage, res: http.ServerResponse) {
 function handleStream(req: http.IncomingMessage, res: http.ServerResponse) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
   res.write('retry: 1000\n\n');
-  res.write(`data: ${JSON.stringify({ base: ambient.base() })}\n\n`);   // a fresh page starts in the current mood
   if (updateTile) res.write(`data: ${JSON.stringify({ card: updateTile })}\n\n`);
   const song = ambient.song();
   if (song) res.write(`data: ${JSON.stringify({ card: song })}\n\n`);   // and with the song that's on
@@ -426,7 +425,7 @@ server.on('error', async (e: NodeJS.ErrnoException) => {
   await vite.close();
   openApp();
 });
-let ambient: ReturnType<typeof startAmbient> = { focus: () => {}, base: () => 'idle', configure: () => {}, now: () => ({ track: null, focus: false, focusEnds: 0 }), music: async () => null, song: () => null };
+let ambient: ReturnType<typeof startAmbient> = { focus: () => {}, mood: () => 'idle', configure: () => {}, now: () => ({ track: null, focus: false, focusEnds: 0 }), music: async () => null, song: () => null };
 server.listen(PORT, HOST, () => {
   ambient = startAmbient(broadcast);   // only once we own the port: a second server would double every reminder
   startCloneVoice();                   // same: one copy of the voice model in memory

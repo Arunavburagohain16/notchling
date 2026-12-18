@@ -2,7 +2,6 @@ import type { State } from '../server/events';
 import type { Pose } from './pose';
 
 export const FADE = 0.25;        // cross-fade, s
-const SIT_FADE = 0.7;            // sitting down / getting up (running, sit) takes longer
 export const MIN_SHOW = 1.2;     // every state stays at least this long, so bursts don't jitter
 export const IDLE_AFTER = 20;    // no events for this long -> idle
 export const SLEEP_AFTER = 300;  // ...and this long -> he yawns and dozes off
@@ -10,20 +9,18 @@ const MAX_QUEUE = 2;             // older pending states are stale; drop them ra
 
 const WORK = 1;
 export const PRIORITY: Record<State, number> = {
-  idle: 0, sleep: 0, sit: 0, worried: 0, hot: 0, bop: 0, // resting moods: give way to anything
-  meeting: 2, drink: 2, stretch: 2, yawn: 2,
-  listening: WORK, reading: WORK, typing: WORK, running: WORK, thinking: WORK,
-  done: 2, dance: 2, error: 3, failed_turn: 3, needs_attention: 4,
+  idle: 0, sleep: 0,             // resting: give way to anything
+  listening: WORK, working: WORK,
+  done: 2, dance: 2, failed: 3, needs_attention: 4,
 };
 // One-shot states return to idle after this long; the rest hold until the next event.
 export const ONE_SHOT: Partial<Record<State, number>> = {
-  done: 2.6, error: 2.8, failed_turn: 2.4, dance: 8, meeting: 3, drink: 3.2, stretch: 4, yawn: 3.4,
+  done: 2.6, failed: 2.8, dance: 8,
 };
 
 /** Picks which state shows when: min display time, repeat collapsing, priorities, idle timeout. */
 export class AnimationController {
   current: State = 'idle';
-  base: State = 'idle';            // what "idle" means right now (ambient mood: sitting, bopping, ...)
   since = 0;                       // when current started
   prev: State = 'idle';
   prevSince = 0;
@@ -35,14 +32,6 @@ export class AnimationController {
     if (state === (this.queue.at(-1) ?? this.current)) return; // five Reads in a row = one reading
     this.queue.push(state);
     if (this.queue.length > MAX_QUEUE) this.queue.shift();
-  }
-
-  /** New resting mood; shows at once if he's resting, else after the current state is over. */
-  setBase(state: State, now: number) {
-    if (state === this.base) return;
-    const resting = this.current === this.base || this.current === 'sleep';
-    this.base = state;
-    if (resting && !this.queue.length) this.enter(state, now);
   }
 
   update(now: number) {
@@ -58,15 +47,13 @@ export class AnimationController {
     }
     const oneShot = ONE_SHOT[this.current];
     if (oneShot ? shown >= oneShot
-      : this.current !== this.base && this.current !== 'sleep' && this.current !== 'needs_attention' && now - this.lastEvent >= IDLE_AFTER) this.enter(this.base, now);
-    else if (this.current === 'idle' && this.base === 'idle' && now - this.lastEvent >= SLEEP_AFTER) this.enter('sleep', now);
+      : this.current !== 'idle' && this.current !== 'sleep' && this.current !== 'needs_attention' && now - this.lastEvent >= IDLE_AFTER) this.enter('idle', now);
+    else if (this.current === 'idle' && now - this.lastEvent >= SLEEP_AFTER) this.enter('sleep', now);
   }
 
   /** 0..1 weight of the current state against prev. */
   fade(now: number) {
-    const seated = (s: State) => s === 'running' || s === 'sit';
-    const d = seated(this.current) !== seated(this.prev) ? SIT_FADE : FADE;
-    return Math.min(1, (now - this.since) / d);
+    return Math.min(1, (now - this.since) / FADE);
   }
 
   private enter(state: State, now: number) {

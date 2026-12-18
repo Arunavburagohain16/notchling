@@ -55,8 +55,8 @@ export function watchAgents(send: (ev: BuddyEvent) => void, every = 5000) {
       now.set(id, { agent: p.agent, dir, cpu: (cur?.cpu ?? 0) + p.cpu });
     }
     for (const [id, a] of now) {
-      const state = a.cpu > BUSY_CPU ? 'typing' : 'idle';
-      if (last.get(id) !== state || (state === 'typing' && Date.now() - (sentAt.get(id) ?? 0) > STILL_BUSY)) {
+      const state = a.cpu > BUSY_CPU ? 'working' : 'idle';
+      if (last.get(id) !== state || (state === 'working' && Date.now() - (sentAt.get(id) ?? 0) > STILL_BUSY)) {
         send({ session: id, state, title: a.agent, project: path.basename(a.dir) });
         sentAt.set(id, Date.now());
       }

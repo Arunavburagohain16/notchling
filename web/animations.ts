@@ -85,12 +85,7 @@ const listening: Procedural = (t, ctx) => {
   return over(t, ctx, { chest: [0.1, 0, 0], head: [0.04 + nod, 0, 0] });
 };
 
-const reading: Procedural = (t, ctx) => over(t, ctx, {
-  neck: [0.12, 0, 0],
-  head: [0.3, sin(t * 0.9) * 0.22, 0],
-});
-
-const typing: Procedural = (t, ctx) => {
+const working: Procedural = (t, ctx) => {
   const r = ctx.reduced ? 0.5 : 1, f = 11 * (ctx.reduced ? 0.6 : 1);
   const tapL = Math.max(0, sin(t * f)) * r, tapR = Math.max(0, sin(t * f + Math.PI)) * r;
   return over(t, ctx, {
@@ -103,39 +98,7 @@ const typing: Procedural = (t, ctx) => {
   });
 };
 
-/** Seated (no chair is drawn): hips down and back, thighs level, shins down. */
-const SEAT = { drop: 0.37, back: 0.37 };
-const seated = (rFoot = 0): Pose => ({
-  hipsMove: [0, -SEAT.drop, -SEAT.back],
-  hips: [0, 0, 0],
-  lUpperLeg: [-1.5, 0, 0.08], rUpperLeg: [-1.5, 0, -0.08],
-  lLowerLeg: [1.45, 0, 0], rLowerLeg: [1.45, 0, 0],
-  lFoot: [0.05, 0, 0], rFoot: [0.05 + rFoot, 0, 0],
-});
-
-// Leaning back in the chair with his hands behind his head, one foot idly bobbing.
-const running: Procedural = (t, ctx) => {
-  const bob = ctx.reduced ? 0 : sin(t * 2.2) * 0.12;
-  return over(t, ctx, {
-    ...seated(bob),
-    spine: [-0.3, 0, 0], upperChest: [-0.05, 0, 0],             // back against the backrest
-    neck: [0.05, 0, 0], head: [0.02, sin(t * 0.5) * 0.08, 0],
-    lUpperArm: [-0.7, 0, 2.5], rUpperArm: [-0.7, 0, -2.5],     // elbows out and up (-x tips a raised arm back)
-    lForeArm: [-0.2, 0, 1.5], rForeArm: [-0.2, 0, -1.5],       // hands laced behind the head
-    ...hands('relaxed'),
-  });
-};
-
-const thinking: Procedural = (t, ctx) => over(t, ctx, {
-  head: [-0.1, 0.1, 0.12 + sin(t * 0.6) * 0.04],
-  rUpperArm: [-0.4, 0, 0.25],
-  rForeArm: [-2.05, 0.5, 0],
-  rHand: [-0.35, 0, 0],
-  ...hand('r', 'relaxed', 'fist', 0.7), // chin on the knuckles
-  lUpperArm: [-0.2, 0, -0.1], lForeArm: [-1.2, -0.7, 0],     // supporting the right elbow
-});
-
-const error: Procedural = (t, ctx) => {
+const failed: Procedural = (t, ctx) => {
   const up = env(t, 0, 0.45, 2.2, 2.7);
   const shake = env(t, 1.0, 1.2, 1.9, 2.1) * sin(t * 13) * 0.2;
   return over(t, ctx, {
@@ -168,17 +131,6 @@ const done: Procedural = (t, ctx) => {
     lForeArm: [0, -0.9 * (1 - up), 0.3 * up], rForeArm: [-1.4 * thumb, 0.9 * (1 - up) + 0.4 * thumb, -0.3 * up],
     // Victory fists, then the thumbs-up; relaxed before and after.
     ...hand('l', 'relaxed', 'fist', up), ...(t < 1.4 ? hand('r', 'relaxed', 'fist', up) : hand('r', 'relaxed', 'thumbsUp', thumb)),
-  });
-};
-
-const failedTurn: Procedural = (t, ctx) => {
-  const s = env(t, 0, 0.4, 1.6, 2.2);
-  return over(t, ctx, {
-    head: [0.04, 0, 0.15 * s],
-    lShoulder: [0, 0, 0.22 * s], rShoulder: [0, 0, -0.22 * s],
-    lUpperArm: [-0.15 * s, 0, 0.08 * s], rUpperArm: [-0.15 * s, 0, -0.08 * s],
-    lForeArm: [-1.35 * s, -0.9 * (1 - s) + 0.2 * s, 0], rForeArm: [-1.35 * s, 0.9 * (1 - s) - 0.2 * s, 0], // palms up
-    ...hands('relaxed', 'open', s),
   });
 };
 
@@ -224,138 +176,25 @@ const sleep: Procedural = (t, ctx) => {
   });
 };
 
-// --- Ambient (server/ambient.ts): resting moods that replace idle, and short reminders. ---
-
-// You've stepped away: he takes a seat, hands on his thighs, looking around now and then.
-const sit: Procedural = (t, ctx) => over(t, ctx, {
-  ...seated(),
-  spine: [0.08, 0, 0], neck: [0.05, 0, 0],
-  head: [0.1, sin(t * 0.35) * 0.3, 0],
-  lUpperArm: [-0.45, 0, 0.12], rUpperArm: [-0.45, 0, -0.12],
-  lForeArm: [-0.75, -0.9, 0], rForeArm: [-0.75, 0.9, 0],
-  lHand: [0.35, 0, 0], rHand: [0.35, 0, 0],
-});
-
-// Battery under 10%: wringing his hands, glancing around.
-const worried: Procedural = (t, ctx) => {
-  const rub = sin(t * 5) * 0.12;
-  return over(t, ctx, {
-    chest: [0.05, 0, 0],
-    head: [0.12, sin(t * 0.9) * 0.2, 0],
-    lShoulder: [0, 0, 0.1], rShoulder: [0, 0, -0.1],             // shoulders up
-    lUpperArm: [-0.25, 0, -0.15], rUpperArm: [-0.25, 0, 0.15],
-    lForeArm: [-1.3, -0.75 + rub, 0], rForeArm: [-1.3, 0.75 + rub, 0],
-    ...hands('relaxed', 'fist', 0.4),
-  });
-};
-
-// CPU busy: fanning his face with one hand.
-const hot: Procedural = (t, ctx) => {
-  const fan = sin(t * (ctx.reduced ? 5 : 10)) * 0.35;
-  return over(t, ctx, {
-    head: [-0.08, 0.15, 0.05],
-    rUpperArm: [-0.7, 0, -0.1],                                  // hand just off his cheek
-    rForeArm: [-1.85, 0.8, fan],
-    rHand: [0, 0, fan],
-    ...hand('r', 'open'),
-  });
-};
-
-// Music on: nodding along with a little knee bounce (~108 bpm; he can't hear the actual tempo).
-const bop: Procedural = (t, ctx) => {
-  const beat = 2 * Math.PI * 1.8 * t, k = ctx.reduced ? 0.4 : 1;
-  const dip = ((1 - Math.cos(beat)) / 2) * k, sway = sin(beat / 2) * k;
-  return over(t, ctx, {
-    hipsMove: [0, -0.02 * dip, 0],
-    hips: [0, 0, 0.03 * sway],
-    lUpperLeg: [-0.12 * dip, 0, 0], rUpperLeg: [-0.12 * dip, 0, 0],
-    lLowerLeg: [0.24 * dip, 0, 0], rLowerLeg: [0.24 * dip, 0, 0],
-    lFoot: [-0.12 * dip, 0, 0], rFoot: [-0.12 * dip, 0, 0],
-    upperChest: [0, 0.06 * sway, 0],
-    head: [0.04 + 0.14 * dip, 0.08 * sway, 0.05 * sway],
-  });
-};
-
-// A meeting in 5: lifts his left wrist, looks at the watch, taps it twice.
-const meeting: Procedural = (t, ctx) => {
-  const up = env(t, 0, 0.4, 2.5, 3);
-  const tap = env(t, 0.9, 1.0, 1.1, 1.2) + env(t, 1.4, 1.5, 1.6, 1.7);
-  return over(t, ctx, {
-    head: [0.35 * up, 0.3 * up, 0],
-    lUpperArm: [-0.4 * up, 0, -0.1 * up], lForeArm: [-1.5 * up, -0.9 * (1 - up) - 0.6 * up, 0],
-    lHand: [0, 0, 0.6 * up],                                     // watch face up
-    rUpperArm: [-0.2 * up, 0, 0.05 * up], rForeArm: [-1.2 * up - 0.3 * tap, 0.9 * (1 - up) + 0.3 * up + 0.3 * tap, 0], // reaches in to tap
-    ...hand('l', 'relaxed', 'fist', up * 0.6), ...hand('r', 'relaxed'),
-  });
-};
-
-// Water break: an imaginary glass to his lips, head back for the sip.
-const drink: Procedural = (t, ctx) => {
-  const up = env(t, 0, 0.5, 2.5, 3.1), sip = env(t, 0.7, 1.1, 1.9, 2.3);
-  return over(t, ctx, {
-    head: [0.04 - 0.3 * sip, 0, 0],
-    rUpperArm: [-0.45 * up, 0, 0.25 * up],
-    rForeArm: [-2.1 * up, 0.9 * (1 - up) + 0.5 * up, 0],
-    rHand: [(-0.35 - 0.4 * sip) * up, 0, 0],                     // tip the glass
-    ...hand('r', 'relaxed', 'fist', 0.55 * up),
-  });
-};
-
-// Pomodoro break: arms overhead, a lean to each side.
-const stretch: Procedural = (t, ctx) => {
-  const up = env(t, 0, 0.6, 3.3, 4), lean = sin(Math.PI * smooth(1, 3.2, t) * 2) * 0.18 * up;
-  return over(t, ctx, {
-    spine: [-0.05 * up, 0, lean], upperChest: [-0.05 * up, 0, lean * 0.6],
-    head: [-0.15 * up, 0, lean * 0.5],
-    lUpperArm: [-0.15 * up, 0, 2.85 * up], rUpperArm: [-0.15 * up, 0, -2.85 * up],
-    lForeArm: [0, -0.9 * (1 - up), 0.6 * up], rForeArm: [0, 0.9 * (1 - up), -0.6 * up],
-    ...hands('relaxed', 'open', up),
-  });
-};
-
-// After midnight: a big yawn behind his hand.
-const yawn: Procedural = (t, ctx) => {
-  const up = env(t, 0.2, 0.7, 2.6, 3.3);
-  return over(t, ctx, {
-    head: [-0.2 * up, 0, 0.06 * up],
-    rUpperArm: [-0.4 * up, 0, 0.25 * up],
-    rForeArm: [-2.2 * up, 0.9 * (1 - up) + 0.55 * up, 0],
-    rHand: [-0.1 * up, 0, 0],
-    ...hand('r', 'relaxed', 'open', up),
-  });
-};
-
 /** Faces that change over the state (the rest are fixed, in FACES). */
 export const FACE_FN: Partial<Record<State, (t: number) => Record<string, number>>> = {
   // Jaw wide and eyes screwed up for the yawn, then eyes shut.
   sleep: (t) => { const y = env(t, ...YAWN), d = smooth(...DOZE, t); return { jawDrop: 0.9 * y, squint: 0.8 * y, browUp: 0.3 * y, blink: d }; },
-  yawn: (t) => { const y = env(t, 0.3, 0.9, 2.4, 3.2); return { jawDrop: 0.9 * y, squint: 0.8 * y, browUp: 0.3 * y }; },
-  drink: (t) => ({ blink: env(t, 0.8, 1.1, 1.8, 2.1) * 0.8 }),
 };
 
 export const ANIMS: Record<State, Procedural> = {
-  idle, sleep, sit, worried, hot, bop, meeting, drink, stretch, yawn, listening, reading, typing, running, thinking, error, needs_attention: needsAttention, done, failed_turn: failedTurn, dance,
+  idle, sleep, listening, working, needs_attention: needsAttention, done, failed, dance,
 };
 
 // Shape-key mix per state (keys the model lacks are skipped by Face).
 export const FACES: Record<State, Record<string, number>> = {
   idle: {},
-  sleep: {}, yawn: {}, drink: {},   // time-varying: FACE_FN
-  sit: { browUp: 0.1 },
-  worried: { browUp: 0.9, frown: 0.7, squint: 0.1 },
-  hot: { squint: 0.5, jawDrop: 0.25, browUp: 0.3, frown: 0.2 },
-  bop: { smile: 0.6, squint: 0.3 },
-  meeting: { browUp: 0.6, jawDrop: 0.1 },
-  stretch: { squint: 0.6, smile: 0.3 },
+  sleep: {},   // time-varying: FACE_FN
   listening: { smile: 0.35, browUp: 0.3 },
-  reading: { browDown: 0.35, squint: 0.15 },
-  typing: { browDown: 0.6, squint: 0.2 },
-  running: { browDown: 0.4, squint: 0.3 },
-  thinking: { smirk: 0.5, browUp: 0.25, squint: 0.2 },
-  error: { frown: 0.8, browDown: 0.9 },
+  working: { browDown: 0.6, squint: 0.2 },
+  failed: { frown: 0.8, browDown: 0.9 },
   needs_attention: { browUp: 0.9, smile: 0.4, jawDrop: 0.25 },
   done: { smile: 0.9, squint: 0.35, browUp: 0.2 },
-  failed_turn: { browUp: 0.8, frown: 0.6 },
   dance: { smile: 1, squint: 0.4, browUp: 0.5, jawDrop: 0.15 },
 };
 

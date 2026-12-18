@@ -23,7 +23,7 @@ const now = Date.now();
 const SHOTS = [
   { name: 'idle', h: 140, app: 'Finder', hover: true, events: [] },
   { name: 'working', h: 180, app: 'Contacts', events: [
-    { session: 'hands', state: 'thinking', work: { task: 'search for Jev in Contacts', step: 3, doing: 'Pressing “Search” in Contacts' } }] },
+    { session: 'hands', state: 'working', work: { task: 'search for Jev in Contacts', step: 3, doing: 'Pressing “Search” in Contacts' } }] },
   { name: 'asking', h: 220, app: 'Messages', events: [
     { session: 'hands', state: 'needs_attention', bubble: 'Send “On my way, see you at 6!” to Jev in Messages?', confirm: 'demo' }] },
   { name: 'done', h: 100, app: 'Contacts', events: [
@@ -31,8 +31,8 @@ const SHOTS = [
   { name: 'setup', h: 220, app: 'Finder', events: [
     { session: 'hands', state: 'needs_attention', bubble: 'I need two permissions to use your Mac', setup: { accessibility: true, screen: false } }] },
   { name: 'sessions', h: 250, app: 'Terminal', hover: true, events: [
-    { session: 's1', project: 'notchling', title: 'Fix dictation test', state: 'typing', bubble: 'editing voice.ts' },
-    { session: 's2', project: 'api', title: 'Rate-limit /chat', state: 'running', bubble: 'running npm test' },
+    { session: 's1', project: 'notchling', title: 'Fix dictation test', state: 'working', bubble: 'editing voice.ts' },
+    { session: 's2', project: 'api', title: 'Rate-limit /chat', state: 'working', bubble: 'running npm test' },
     { session: 's3', project: 'site', title: 'Island polish', state: 'done', bubble: 'done ✓', badge: { kind: 'pr', text: 'PR ready' } },
     { session: 'ambient', card: { id: 'meet', kind: 'meeting', title: 'Standup', at: now + 5 * 60_000, url: 'https://example.com' } }] },
 ];

@@ -17,8 +17,8 @@ const RECENT = 30 * 60_000;
 export interface Activity { project?: string; activity: string; at: number }
 
 const MOODS: Record<string, string> = {
-  sit: 'away from the keyboard', worried: 'battery is low', hot: 'CPU is maxed out',
-  typing: 'in a focus block', bop: 'listening to music',
+  away: 'away from the keyboard', battery: 'battery is low', hot: 'CPU is maxed out',
+  focus: 'in a focus block', music: 'listening to music',
 };
 
 /** What's going on right now, for the model: time, mood, the last few Claude Code sessions. */

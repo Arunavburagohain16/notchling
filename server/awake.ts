@@ -3,7 +3,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { State } from './events.ts';
 
-const WORKING: ReadonlySet<State | undefined> = new Set(['reading', 'typing', 'running', 'thinking']);
+const WORKING: ReadonlySet<State | undefined> = new Set(['working']);
 export const QUIET_AFTER = 10 * 60_000;   // a session with no news this long counts as stopped (a hook that never said "done")
 
 /** Who is working right now: session -> when it last reported work. Done, idle or failed take it out. */

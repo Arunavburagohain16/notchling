@@ -16,6 +16,6 @@ export const SAMPLES: Record<string, object> = {
 };
 
 // The order npm run demo and the tray's Demo mode cycle through.
-export const DEMO_ORDER = ['listening', 'reading', 'searching', 'typing', 'running', 'thinking', 'error', 'needs_attention', 'done', 'failed_turn', 'dance'];
+export const DEMO_ORDER = ['listening', 'reading', 'typing', 'running', 'error', 'needs_attention', 'done', 'dance'];
 /** How long the demo stays on a sample before the next one (the dance needs its full 8 s). */
 export const demoHold = (name: string) => (name === 'dance' ? 8500 : 3000);

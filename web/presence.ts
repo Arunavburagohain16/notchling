@@ -103,7 +103,7 @@ export class Presence {
       s.confirm = !!ev.confirm;
       // Finished: waits for you to look. Any new prompt means you're back in it.
       // His own hands' tasks you watched happen: their card leaves 10 min after, like a session you've opened.
-      s.unseen = id === 'hands' ? false : ev.state === 'done' || ev.state === 'failed_turn' ? true : ev.state === 'listening' ? false : s.unseen;
+      s.unseen = id === 'hands' ? false : ev.state === 'done' || ev.state === 'failed' ? true : ev.state === 'listening' ? false : s.unseen;
       this.sessions.delete(id); this.sessions.set(id, s);     // most recent last
       if (this.sessions.size > 16) this.sessions.delete(this.sessions.keys().next().value!);
       this.latest = id;
@@ -151,13 +151,13 @@ export class Presence {
     const now = (this.renderedAt = clock());
     // Only real sessions (a project folder) and his hands: Dance, the demo and the timer carry no project.
     const live = [...this.sessions.entries()].reverse().filter(([id, s]) => (id === 'hands' || (this.sessionsOn && s.project)) &&
-      now - s.last < (s.unseen ? UNSEEN_FOR : s.state === 'done' || s.state === 'failed_turn' ? DONE_FOR : QUIET_FOR));
+      now - s.last < (s.unseen ? UNSEEN_FOR : s.state === 'done' || s.state === 'failed' ? DONE_FOR : QUIET_FOR));
     const ms = now * 1000, MIN = 60_000;
     // A meeting counts from 5 min before until 10 min after it starts; then it's gone.
     const cards = [...this.cards.values()].filter((c) => c.kind !== 'meeting' || ms < (c.at ?? 0) + 10 * MIN);
     // Needs you → a meeting about to start → failed → PR ready → working → coming up → done; newest first within each.
     const rank = ([id, s]: [string, Session]) => id === this.waiting ? 0 : s.badge && s.badge.kind !== 'pr' ? 1 : s.badge?.kind === 'pr' ? 2
-      : s.state === 'done' || s.state === 'idle' || s.state === 'failed_turn' ? 5 : 3;
+      : s.state === 'done' || s.state === 'idle' || s.state === 'failed' ? 5 : 3;
     const cardRank = (c: Card) => c.kind === 'meeting' ? ((c.at ?? 0) - ms < 2 * MIN ? 0.5 : 4) : c.kind === 'update' ? 4.5 : c.kind === 'music' ? 5.5 : 6;
     type Tile = { rank: number; make: (i: number) => HTMLButtonElement };
     const tiles: Tile[] = [
@@ -198,13 +198,13 @@ export class Presence {
     const waiting = id === this.waiting, done = s.state === 'done' || s.state === 'idle';
     const hands = id === 'hands';
     // His hands, finished: the "last task" tile, named by the app it ended in; click brings that app forward.
-    const task = hands && !waiting && (done || s.state === 'failed_turn') && !!s.project;
+    const task = hands && !waiting && (done || s.state === 'failed') && !!s.project;
     const kind = waiting ? (s.confirm ? 'approval' : 'waiting') : task ? 'task' : s.badge?.kind ?? (done ? 'done' : 'working');
     const mark = { approval: ICON.shield, waiting: ICON.ask, pr: ICON.pr, fail: ICON.fail, build: ICON.build, task: ICON.task }[kind as string]
       ?? this.color(s.project ?? id);   // one colour per project, the same in every session of it
     const seen = (t: string) => (s.unseen ? `${t} · not seen` : t);
     const status = kind === 'approval' ? 'Allow / Cancel' : waiting ? 'Needs you' : task ? s.activity : s.badge ? s.badge.text
-      : done ? seen('Done') : s.state === 'failed_turn' ? seen('Stopped') : `Working${mins ? ` · ${mins}m` : ''}`;
+      : done ? seen('Done') : s.state === 'failed' ? seen('Stopped') : `Working${mins ? ` · ${mins}m` : ''}`;
     const title = hands ? (task ? s.project! : 'On your Mac') : s.title ?? s.project!;
     const tile = this.tile(kind, i, mark, title, status, !hands && s.title ? s.project : '',
       [s.title, s.project, s.activity].filter(Boolean).join(' · '));

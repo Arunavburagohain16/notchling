@@ -19,11 +19,10 @@
     #island.floating { top: 6px; border-radius: calc(var(--bar) / 2); }
     #island.tall { border-radius: 0 0 28px 28px; box-shadow: 0 0 0 1px rgba(255,255,255,.09); }   /* a hairline, not a blur: blurred black turns into a grey wash in a transparent window */
     #island.floating.tall { border-radius: 28px; }
-    #island[data-state=reading] { --tint: #64d2ff; } #island[data-state=running] { --tint: #bf5af2; }
-    #island[data-state=thinking] { --tint: #5e5ce6; } #island[data-state=listening] { --tint: #ff9f0a; }
+    #island[data-state=working] { --tint: #64d2ff; } #island[data-state=listening] { --tint: #ff9f0a; }
     #island[data-state=done] { --tint: #30d158; } #island[data-state=needs_attention] { --tint: #ffd60a; }
-    #island[data-state=error], #island[data-state=failed_turn] { --tint: #ff453a; }
-    #island[data-state=sleep], #island[data-state=sit], #island[data-state=idle] { --tint: #8e8e93; }
+    #island[data-state=failed] { --tint: #ff453a; }
+    #island[data-state=sleep], #island[data-state=idle] { --tint: #8e8e93; }
     #island.attn { box-shadow: 0 0 0 1.5px rgba(255,214,10,.55); }
     /* Him: his head, rendered live, in a circle that grows from the left ear into the expanded card. */
     #island .face { position: absolute; left: 7px; top: 4px; width: calc(var(--bar) - 8px); height: calc(var(--bar) - 8px);

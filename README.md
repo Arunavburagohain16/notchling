@@ -85,37 +85,33 @@ page        shown in a transparent, always-on-top Electron window (or any browse
 | Claude Code event | He… | Bubble |
 |---|---|---|
 | `UserPromptSubmit` | perks up with a little hop | on it |
-| `PreToolUse` Read / Grep / Glob / WebFetch / WebSearch | leans in, reading | reading Header.tsx / searching |
-| `PreToolUse` Edit / Write / MultiEdit / NotebookEdit | taps away | editing Header.tsx |
-| `PreToolUse` Bash | a busy waddle | running npm test |
-| `PreToolUse` Task / Agent, other tools, `SubagentStart` | paw to his chin | calling in help / tool name |
+| `PreToolUse` (any tool), `SubagentStart` | works away | reading Header.tsx / editing Header.tsx / running npm test / calling in help |
 | `PostToolUseFailure` | a startled wobble | that didn't work |
 | `PermissionRequest`, `Notification` | hops and waves until you answer | need you! |
 | `Stop` | two happy hops, arms up | done ✓ |
-| `StopFailure` | deflates | hit an error |
+| `StopFailure` | a startled wobble | hit an error |
 | 5 min with no events | plops down and dozes | zzz |
 | tray **Dance!**, `npm run fire -- dance` | a bouncy dance | dance break! |
 
 ## Away from Claude Code
 
-The server also watches a few things on your Mac (`server/ambient.ts`, all local, polled every 15–60 s). Some change his resting mood, which replaces idle; others are short reminders.
+The server also watches a few things on your Mac (`server/ambient.ts`, all local, polled every 15–60 s). He tells you with a bubble or a tile; his pose stays the same, and his brain knows what's going on (away > battery > hot > focus > music).
 
-| When | He… | Bubble |
-|---|---|---|
-| no keyboard/mouse for 3 min | sits down | |
-| battery ≤ 10% and discharging | wrings his hands | battery 9% |
-| CPU load above 90% of your cores | fans his face | |
-| tray **Focus timer** on: 25 min, then 5 off | works alongside you, then stretches | focus · 25 min / break · 5 min |
-| Spotify or Apple Music playing | nods along | ♪ track — artist |
-| a timed calendar event starts within 5 min | checks and taps his watch | Standup in 5 |
-| every 45 active minutes | sips some water | water break |
-| midnight to 5am, every 20 min | yawns behind his hand | it's 1am… bed? |
-
-Moods rank: away > battery > hot > focus > music. The first calendar check asks macOS for Calendar access, and the first music check asks for Automation access to the player. Both prompts name the app that launched the server, usually your terminal. Say no and that feature just stays quiet.
+| When | Bubble |
+|---|---|
+| no keyboard/mouse for 3 min | |
+| battery ≤ 10% and discharging | battery 9% |
+| CPU load above 90% of your cores | |
+| tray **Focus timer** on: 25 min, then 5 off | focus · 25 min / break · 5 min |
+| Spotify or Apple Music playing | ♪ track — artist |
+| a timed calendar event starts within 5 min | Standup in 5 |
+| every 45 active minutes | water break |
+| midnight to 5am, every 20 min | it's 1am… bed? |
+ The first calendar check asks macOS for Calendar access, and the first music check asks for Automation access to the player. Both prompts name the app that launched the server, usually your terminal. Say no and that feature just stays quiet.
 
 ## Talk to him
 
-Press **⇧⌘Space** and just talk (below), or tray → **Type to me**, type, Enter. He thinks with a hand to his chin and answers in a box above his head; Esc closes it. He knows the time, his current mood and what your Claude Code sessions did in the last 30 minutes.
+Press **⇧⌘Space** and just talk (below), or tray → **Type to me**, type, Enter. He works on it and answers in a box above his head; Esc closes it. He knows the time, what's going on around you and what your Claude Code sessions did in the last 30 minutes.
 
 - Needs `ANTHROPIC_API_KEY`, either in the server's environment or in `~/.bob/.env` (loaded at start; the environment wins). Without it he says so instead of answering. Replies use Claude Haiku 5.5, the cheapest Claude model (`server/brain.ts`).
 - Personality and who you are: `~/.bob/soul.md` and `~/.bob/me.md`, re-read on every message (`BOB_HOME` moves the folder).

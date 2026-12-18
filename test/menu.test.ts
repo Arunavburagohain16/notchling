@@ -55,11 +55,11 @@ describe('alerts', () => {
 describe('keep awake', () => {
   it('is busy while a session works, and lets go when it ends or goes quiet', () => {
     const w = new Work();
-    w.note('s1', 'typing', 0);
+    w.note('s1', 'working', 0);
     expect(w.busy(1000)).toBe(true);
     w.note('s1', 'done', 2000);
     expect(w.busy(2000)).toBe(false);
-    w.note('s2', 'running', 0);
+    w.note('s2', 'working', 0);
     expect(w.busy(QUIET_AFTER + 1)).toBe(false);
     expect(STILL_BUSY).toBeLessThan(QUIET_AFTER);   // a busy agent re-reports before keep-awake forgets it
   });
