@@ -196,8 +196,11 @@ function layout() {
   const tall = !!attn || !workBox.hidden || !chatBox.hidden;
   // The status line (done, opened Safari...) always shows in the island; his hands' also shows by the cursor.
   // Between messages the right ear keeps what lasts: a meeting about to start, the focus timer, the song playing.
-  const message = performance.now() < liveUntil && !zzz;
-  const lasting = message ? undefined : presence.status();
+  // Holding fn to dictate comes first: it's what you're doing right now. The mic dot beside it moves with your voice.
+  const secs = Math.floor((performance.now() - dictatingSince) / 1000);
+  const message = !dictation && performance.now() < liveUntil && !zzz;
+  const lasting = dictation ? { text: 'Dictating', meta: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, icon: 'mic' as const, tint: '#ff9f0a' }
+    : message ? undefined : presence.status();
   if (lasting) {
     const key = `${lasting.icon}|${lasting.text}|${lasting.meta}`;
     if (key !== liveKey) {
@@ -381,13 +384,14 @@ let handsFree = false, handsRec: Recording | undefined, replied: (() => void) | 
 
 // Hold Fn anywhere: what you say is typed where your caret is (server/dictate.ts tidies it for that app).
 // The orange dot shows while it records.
-let dictation: Recording | undefined, dictatedAt = 0;
+let dictation: Recording | undefined, dictatedAt = 0, dictatingSince = 0;
 function dictate(what: 'start' | 'stop' | 'cancel') {
   if (what === 'start') {
     if (dictation) return;
     presence.show();
     const rec: Recording = record((l) => micDot.style.setProperty('--level', l.toFixed(2)), true);
     dictation = rec;
+    dictatingSince = performance.now();
     micDot.hidden = false;
     rec.done.then(async (wav) => {
       if (wav && !rec.cancelled) await fetch('/dictate', { method: 'POST', body: wav }).catch(() => {});

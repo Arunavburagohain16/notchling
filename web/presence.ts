@@ -130,17 +130,12 @@ export class Presence {
   }
 
   /** What stays in the right ear between messages: a meeting about to start, the focus timer, the song playing. */
-  status(): { text: string; meta?: string; icon: 'clock' | 'timer' | 'pencil' | 'note'; tint: string } | undefined {
+  status(): { text: string; meta?: string; icon: 'clock' | 'timer' | 'note'; tint: string } | undefined {
     const ms = clock() * 1000, mins = (at = ms) => Math.max(0, Math.round((at - ms) / 60_000));
     const c = (kind: Card['kind']) => [...this.cards.values()].find((x) => x.kind === kind);
     const meeting = c('meeting'), focus = c('focus'), music = c('music');
     if (meeting?.at && ms < meeting.at + 10 * 60_000) return { text: meeting.title, meta: mins(meeting.at) ? `in ${mins(meeting.at)}m` : 'now', icon: 'clock', tint: '#ff9f0a' };
     if (focus?.at) return { text: focus.title, meta: `${mins(focus.at)}m left`, icon: 'timer', tint: '#bf5af2' };
-    // Claude Code at work (not his hands: they have their own card). A question needing you opens the card instead.
-    const busy = this.sessionsOn ? [...this.sessions.entries()].filter(([id, s]) => id !== 'hands' && s.project
-      && (s.state === 'working' || s.state === 'listening') && clock() - s.last < QUIET_FOR) : [];
-    if (busy.length === 1) return { text: busy[0][1].project!, icon: 'pencil', tint: '#64d2ff' };   // the pencil says working: no word for it, the ear is narrow
-    if (busy.length) return { text: `${busy.length} sessions`, icon: 'pencil', tint: '#64d2ff' };
     if (music?.playing) return { text: music.note ? `${music.title} — ${music.note}` : music.title, icon: 'note', tint: '#ff375f' };
   }
 
