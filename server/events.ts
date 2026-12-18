@@ -8,11 +8,9 @@ export type State =
   | 'sit' | 'worried' | 'hot' | 'bop' | 'meeting' | 'drink' | 'stretch' | 'yawn';
 
 export interface BuddyEvent {
-  state?: State;              // absent = no state change (SubagentStop)
+  state?: State;              // absent = no state change
   bubble?: string;
   session?: string;
-  clone?: 'add' | 'remove';
-  agentId?: string;
   project?: string;           // basename of the session's working folder, for the hover card
   title?: string;             // what you asked the session (UserPromptSubmit), redacted: names its card
   base?: State;               // ambient: what he falls back to instead of idle
@@ -157,8 +155,8 @@ function mapEvent(p: HookPayload): BuddyEvent | null {
     case 'Notification': return { state: 'needs_attention', bubble: 'waiting for you', session };
     case 'Stop': return { state: 'done', bubble: 'done', session };
     case 'StopFailure': return { state: 'failed_turn', bubble: 'hit an error', session };
-    case 'SubagentStart': return { state: 'thinking', bubble: 'calling in help', session, clone: 'add', agentId: p.agent_id };
-    case 'SubagentStop': return { session, clone: 'remove', agentId: p.agent_id };
+    case 'SubagentStart': return { state: 'thinking', bubble: 'calling in help', session };
+    case 'SubagentStop': return { session };
     case 'BobDance': return { state: 'dance', bubble: 'dance break!', session }; // tray / fire, not a Claude Code event
     default: return null;
   }

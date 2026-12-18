@@ -1,4 +1,4 @@
-// ?lab: a manual test bench. Every state, subagent clones, speed/pause, reduced motion, sound,
+// ?lab: a manual test bench. Every state, speed/pause, reduced motion, sound,
 // camera presets and scripted event sequences, all without needing Claude Code to do anything.
 import * as THREE from 'three';
 import { mapHook, type State } from '../server/events';
@@ -21,8 +21,6 @@ const SEQUENCES: Record<string, [number, string][]> = {
     [2000, 'error'], [1800, 'typing'], [2200, 'running'], [2400, 'done']],
   'Burst: 5 reads then an edit': [[0, 'reading'], [80, 'reading'], [80, 'reading'], [80, 'reading'], [80, 'reading'], [80, 'typing']],
   'Priority: edit, read, permission': [[0, 'typing'], [100, 'reading'], [100, 'needs_attention']],
-  'Subagents: 4 start, 2 stop, turn ends': [[0, 'thinking'], [300, '+clone'], [300, '+clone'], [300, '+clone'], [300, '+clone'],
-    [2500, '-clone'], [1200, '-clone'], [1500, 'done']],
 };
 
 const CSS = `
@@ -69,8 +67,6 @@ export function lab(m: Bob) {
   let loop = false;
   const stateButtons = new Map<string, HTMLButtonElement>();
   const fire = (sample: string) => {
-    if (sample === '+clone') return m.handle({ clone: 'add', agentId: `lab-${Math.random().toString(36).slice(2, 7)}`, session: 'lab' });
-    if (sample === '-clone') return m.handle({ clone: 'remove', session: 'lab' });
     const ev = mapHook({ session_id: 'lab', ...(SAMPLES[sample] as object) });
     if (ev) m.handle(ev);
   };
@@ -107,15 +103,6 @@ export function lab(m: Bob) {
     };
     seqGrid.append(b);
   }
-
-  // Subagents
-  section('Subagent clones');
-  const cl = panel.appendChild(el('div', { className: 'row' }));
-  const add = el('button', { textContent: '+ add' }), remove = el('button', { textContent: '− remove' }), clear = el('button', { textContent: 'end turn' });
-  add.onclick = () => fire('+clone');
-  remove.onclick = () => fire('-clone');
-  clear.onclick = () => fire('done');
-  cl.append(add, remove, clear);
 
   // Time
   section('Time');
@@ -160,7 +147,7 @@ export function lab(m: Bob) {
   setInterval(() => {
     const t = m.time.now - m.anim.since, len = ONE_SHOT[m.anim.current];
     now.textContent = `${m.anim.current}${m.forced ? ' (looping)' : ''}   ${t.toFixed(1)}s${len ? ` / ${len}s` : ''}\n` +
-      `clones: ${m.clones.count}   speed: ${m.time.speed.toFixed(2)}×${m.time.paused ? '   paused' : ''}`;
+      `speed: ${m.time.speed.toFixed(2)}×${m.time.paused ? '   paused' : ''}`;
   }, 100);
   now.style.whiteSpace = 'pre';
 }

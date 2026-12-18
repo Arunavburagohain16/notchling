@@ -31,7 +31,7 @@ export function createStage(canvas: HTMLCanvasElement) {
 
   scene.add(contactShadow());
 
-  // Full body, small in the frame: head to feet with room for the bubble and the mini clones.
+  // Full body, small in the frame: head to feet with room for the bubble.
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
   camera.position.set(0, 1.05, 5.4);
   const controls = new OrbitControls(camera, canvas);

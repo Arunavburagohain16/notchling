@@ -10,8 +10,6 @@ import type { BuddyEvent, State } from '../server/events';
 import { DEMO_ORDER, SAMPLES, demoHold } from '../scripts/samples';
 import { Presence } from './presence';
 import { fillBubble } from './bubble';
-import { Clones } from './clones';
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { chime } from './sound';
 import { Speaker, record } from './voice';
 
@@ -25,7 +23,6 @@ const { renderer, scene, camera, controls } = createStage(document.querySelector
 const { root } = await loadCharacter('/' + config.model);
 scene.add(root);
 
-const template = cloneSkinned(root); // unposed copy for the subagent clones
 const bones = new BoneMap(root);
 console.log(`[bob] rig: ${bones.rig}, ${bones.bones.length} bones, fingers: ${bones.fingers}`);
 console.log('[bob] bones:', bones.bones.map((b) => b.name).join(', '));
@@ -247,7 +244,6 @@ const hold = (state: State | null) => { forced = state; if (state) play(state); 
 let listen = true;                                 // false: ignore live Claude Code events (lab)
 let reducedOverride: boolean | null = null;        // lab toggle; null follows the system setting
 
-const clones = new Clones(template, scene);
 // Clicking the question in the "needs you" card opens that terminal; clicking the bar opens the chat (below).
 const presence = new Presence(msgBox.querySelector<HTMLElement>('.text')!, island, card, sessionColor,
   () => { if (!prefs.muted) chime('needs_attention'); }, () => !controls.enabled);
@@ -508,7 +504,7 @@ function onReply(ev: BuddyEvent) {
 
 function handle(ev: BuddyEvent) {
   const now = time.now;
-  recent.unshift(`${new Date().toLocaleTimeString()}  ${ev.state ?? '-'}${ev.clone ? ` clone:${ev.clone}` : ''}  ${ev.bubble ?? ''}`);
+  recent.unshift(`${new Date().toLocaleTimeString()}  ${ev.state ?? '-'}  ${ev.bubble ?? ''}`);
   recent.length = Math.min(recent.length, 10);
   if (ev.session === 'bob') return onReply(ev);   // his own chat, not a Claude Code session
   if (ev.work !== undefined) showWork(ev.work);
@@ -527,9 +523,6 @@ function handle(ev: BuddyEvent) {
   // Claude Code sessions stay quiet in the island unless they need you; hover shows them (presence.ts).
   const quiet = !ambient && ev.session !== 'hands' && !waits;
   if (ev.bubble && !quiet && (waits || !presence.isWaiting)) say(ev.bubble, ev.session, false, ev.state, ev.meta, ev.icon);
-  if (ev.clone === 'add') clones.add(now, ev.agentId, ev.session);
-  if (ev.clone === 'remove') clones.remove(now, ev.agentId);
-  if (ev.state === 'done' || ev.state === 'failed_turn') clones.clearSession(now, ev.session);
   if (ev.state && !forced && (waits || !presence.isWaiting)) play(ev.state);   // keep waving until answered
   if (ev.state && !prefs.muted) chime(ev.state);
 }
@@ -557,7 +550,7 @@ function shell() {
 }
 
 const api = {
-  root, bones, poser, say, play, hold, handle, anim, time, prefs, shell, clones, scene, camera, controls, face, openChat: () => { desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
+  root, bones, poser, say, play, hold, handle, anim, time, prefs, shell, scene, camera, controls, face, openChat: () => { desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
   render: () => renderer.render(scene, camera),
   get forced() { return forced; },
   setListen: (on: boolean) => { listen = on; },
@@ -572,7 +565,7 @@ let lastFrame = 0, frames = 0, fpsSince = 0;
 renderer.setAnimationLoop(() => {
   const real = clock.getElapsedTime();
   // 60 fps cap (ProMotion screens would give 120); calm idle needs only 30. Hidden windows get no frames.
-  const calm = (anim.current === 'idle' || anim.current === 'sleep' || anim.current === 'sit') && anim.fade(time.now) === 1 && !clones.count;
+  const calm = (anim.current === 'idle' || anim.current === 'sleep' || anim.current === 'sit') && anim.fade(time.now) === 1;
   if (real - lastFrame < 1 / (calm ? 30 : 60) - 0.002) return;
   if (!time.paused) time.now += Math.min(real - lastFrame, 0.5) * time.speed; // cap: no jump after being hidden
   lastFrame = real;
@@ -582,9 +575,8 @@ renderer.setAnimationLoop(() => {
   frames++;
   if (real - fpsSince >= 1) {
     fps = Math.round(frames / (real - fpsSince)); frames = 0; fpsSince = real;
-    if (!debug.hidden) debug.textContent = `state: ${anim.current}   fps: ${fps}   clones: ${clones.count}\n\n${recent.join('\n')}`;
+    if (!debug.hidden) debug.textContent = `state: ${anim.current}   fps: ${fps}\n\n${recent.join('\n')}`;
   }
-  clones.update(now, ctx);
   presence.update();
   if (presence.isWaiting && !forced) play('needs_attention');   // no idle timeout while you're needed
   // Dozing: "zzz" stays up once his eyes close; gone as soon as he wakes (unless a new message replaced it).
