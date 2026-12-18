@@ -30,7 +30,7 @@
               transition: all .5s var(--spring); }
     #island.tall .face { left: 16px; top: calc(var(--bar) + 6px); width: 58px; height: 58px; }
     #island .face canvas { width: 100%; height: 100%; display: block; }
-    body.inspect #island .face canvas { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }
+    body.inspect #island .face canvas:not(.notch-view) { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }
     /* Bar: left ear | the notch | right ear. Content never sits under the notch, where the camera is. */
     #island .bar { position: absolute; top: 0; left: 0; right: 0; height: var(--bar); display: flex; }
     #island .ear { flex: 1; min-width: 0; display: flex; align-items: center; }

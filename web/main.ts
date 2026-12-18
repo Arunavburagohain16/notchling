@@ -248,6 +248,31 @@ function frameHead() {
   camera.lookAt(look);
 }
 
+// The lab: the big canvas fills the page, so the notch gets its own small view of his head. Same renderer (a second
+// WebGL context couldn't share the lighting): drawn into a corner, copied out, then the full view paints over it.
+const notchFace = params.has('lab') ? (() => {
+  const view = island.querySelector('.face')!.appendChild(document.createElement('canvas'));
+  view.className = 'notch-view';
+  const g = view.getContext('2d')!;
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50), at = new THREE.Vector3(), full = new THREE.Vector2();
+  return () => {
+    if (!head) return;
+    const css = Math.max(1, view.clientWidth), px = Math.round(css * renderer.getPixelRatio());
+    if (view.width !== px) view.width = view.height = px;
+    head.getWorldPosition(_h).y += config.frame?.up ?? 0.09;   // framed like the app's notch (frameHead)
+    at.lerp(_h, at.lengthSq() ? 0.15 : 1);
+    cam.position.set(at.x, at.y + 0.01, at.z + (config.frame?.distance ?? 0.78));
+    cam.lookAt(at);
+    renderer.setViewport(0, 0, css, css); renderer.setScissor(0, 0, css, css); renderer.setScissorTest(true);
+    renderer.render(scene, cam);
+    const src = renderer.domElement;
+    g.clearRect(0, 0, px, px);
+    g.drawImage(src, 0, src.height - px, px, px, 0, 0, px, px);   // GL's corner (0, 0) is the canvas's bottom left
+    renderer.setScissorTest(false);
+    renderer.getSize(full); renderer.setViewport(0, 0, full.x, full.y);
+  };
+})() : undefined;
+
 // Pulsing ring at his feet while he needs you.
 const ring = new THREE.Mesh(
   new THREE.RingGeometry(0.42, 0.47, 64),
@@ -626,5 +651,6 @@ renderer.setAnimationLoop(() => {
   }
   frameHead();
   layout();
+  notchFace?.();
   renderer.render(scene, camera);
 });
