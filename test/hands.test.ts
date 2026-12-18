@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { answer, ask, doing, gate, HandsError, History, instant, plan, riskLine, table, type Ctx } from '../server/hands';
+import { answer, ask, doing, gate, HandsError, History, instant, pickApp, plan, riskLine, table, type Ctx } from '../server/hands';
 import { decide } from '../server/risk';
 import type { BuddyEvent } from '../server/events';
 
@@ -129,5 +129,18 @@ describe('risk gate', () => {
     expect(context).toMatch(/type_into #1 \(29 characters\): ok/);
     expect(context).toMatch(/asked the user to allow an action: allowed/);
     expect(context).not.toMatch(/pre-approved|SYSTEM|consequential/);
+  });
+});
+
+describe('pickApp', () => {
+  const apps = new Map(['Google Chrome', 'Chrome Remote Desktop', 'Visual Studio Code', 'Notion', 'Microsoft Word',
+    'WhatsApp', 'zoom.us', 'Keynote', 'Keynote Creator Studio', 'System Settings', 'Passwords', 'Xcode'].map((n) => [n, `/Applications/${n}.app`]));
+  it.each([
+    ['chrome', 'Google Chrome'], ['vs code', 'Visual Studio Code'], ['Notion', 'Notion'], ['notions', 'Notion'],
+    ['word', 'Microsoft Word'], ['whats app', 'WhatsApp'], ['zoom', 'zoom.us'], ['keynote', 'Keynote'], ['settings', 'System Settings'],
+  ])('"%s" opens %s', (said, name) => expect(pickApp(said, apps)).toBe(`/Applications/${name}.app`));
+  it('leaves unknown names alone', () => {
+    expect(pickApp('xyzzy', apps)).toBeUndefined();
+    expect(pickApp('code', apps)).toBe('/Applications/Visual Studio Code.app');   // a whole word, not "Xcode"
   });
 });
