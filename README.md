@@ -19,7 +19,7 @@
   <img src="docs/images/island.webp" width="880" alt="Bob's island in a MacBook notch, looping: hovering shows three Claude Code session tiles, then he texts Jev step by step in Contacts and Messages with a Stop button, asks Allow or Cancel before sending, and says Done">
 </p>
 
-- **Your Claude Code sessions, at a glance.** He reacts as each session reads, edits, runs and finishes. Only a question breaks through; hover the island for one card per session, named by what you asked it, with the ones that finished while you weren't looking kept until you open them. PR ready, tests or a deploy failing, a meeting about to start and your focus timer get cards too.
+- **Your Claude Code sessions, at a glance.** He reacts as each session reads, edits, runs and finishes. Only a question breaks through; hover the island for one card per session, named by what you asked it, with the ones that finished while you weren't looking kept until you open them. PR ready (until it's merged), tests or a deploy failing, a meeting about to start and your focus timer get cards too. What lasts, like the song playing or the minutes left in a focus block, stays on the right of the notch.
 - **Hands.** Ask him to do something on your Mac and he does it while you watch, with his own cursor, asking **Allow / Cancel** before anything consequential.
 - **Talk and dictate.** ⇧⌘Space to talk to him hands-free. Hold **Fn** anywhere to dictate: what you say is cleaned up for the app in front (an email, a chat message, a prompt) and typed where your caret is.
 - **Bring your own key.** Speech is transcribed on your Mac; chat, hands and dictation clean-up use your Anthropic API key with Claude Haiku, which costs a typical user a few dollars a month or less.
@@ -44,7 +44,7 @@
 
 <p align="center"><img src="docs/images/setup.webp" width="880" alt="Setup: Accessibility and Screen Recording checklist with an Open Settings button"></p>
 
-**Hover the island for your Claude Code sessions**, one tile each with its project's colour, the one that needs you first; PRs, failing builds and meetings get tiles too. Turn them off in the menu bar with **Show Claude Code sessions**.
+**Hover the island for your Claude Code sessions**, one tile each with its project's colour, the one that needs you first; PRs, failing builds and meetings get tiles too. They fold away 5 s after the pointer leaves, and the **×** on a tile dismisses it. Turn them off in the menu bar with **Show Claude Code sessions**.
 
 <p align="center"><img src="docs/images/sessions.webp" width="880" alt="Claude Code session tiles under the island: a PR ready, two sessions working, and a meeting in 5 minutes"></p>
 
@@ -78,18 +78,20 @@ page        shown in a transparent, always-on-top Electron window (or any browse
 
 - **Never in Claude Code's way.** The hooks are async command hooks: they run in the background, and when Bob isn't running, `curl` fails silently and exits 0. (HTTP hooks would show a "hook error" notice in the session whenever the server is down.) The server answers every event with `200 {}` and never makes a decision.
 - **Private.** The server binds to `127.0.0.1` only and never writes events to disk. Its one outbound call is chat (below), to the Anthropic API only, and only once you've set a key; when you ask him to look at or use your screen, that chat includes a screenshot (see Hands). Voice, in and out, stays on the Mac. Bubbles show basenames and the first 28 characters of commands, with anything like `token=…`, `--password …` or `Bearer …` masked.
-- **Calm.** Every state shows for at least 1.2 s, repeats collapse (five Reads = one "reading"), and when events pile up the highest-priority one wins: needs_attention > error > done > working > idle. He drops back to idle after 20 s of quiet, renders at 30 fps while idle, and stops rendering when the window is hidden. `prefers-reduced-motion` gives smaller, slower moves.
+- **Calm.** Every state shows for at least 1.2 s, repeats collapse (five Reads = one "reading"), and when events pile up the highest-priority one wins: needs you > failed > done > working > idle. He drops back to idle after 20 s of quiet, renders at 30 fps while idle, and stops rendering when the window is hidden. `prefers-reduced-motion` gives smaller, slower moves.
 
 ## States
 
+He has eight states: idle, listening, working, needs you, done, failed, sleep and dance.
+
 | Claude Code event | He… | Bubble |
 |---|---|---|
-| `UserPromptSubmit` | perks up with a little hop | on it |
+| `UserPromptSubmit` | listens, with a little hop | on it |
 | `PreToolUse` (any tool), `SubagentStart` | works away | reading Header.tsx / editing Header.tsx / running npm test / calling in help |
-| `PostToolUseFailure` | a startled wobble | that didn't work |
-| `PermissionRequest`, `Notification` | hops and waves until you answer | need you! |
-| `Stop` | two happy hops, arms up | done ✓ |
-| `StopFailure` | a startled wobble | hit an error |
+| `PostToolUseFailure` | keeps working: one failed tool isn't a failed turn | that didn't work |
+| `PermissionRequest`, `Notification` | hops and waves until you answer | needs your OK: … / waiting for you |
+| `Stop` | two happy hops, arms up | done |
+| `StopFailure` | a startled wobble; the session's tile says Stopped | hit an error |
 | 5 min with no events | plops down and dozes | zzz |
 | tray **Dance!**, `npm run fire -- dance` | a bouncy dance | dance break! |
 
@@ -153,7 +155,9 @@ Ask him to do something ("open my calendar and move standup to 3", "what's on my
 
 ## The island
 
-Bob lives in a black island around the notch (or a small pill at the top of the screen on Macs without one), on every desktop, with no Dock icon. Clicks pass through everywhere except the island. Hover it for the cards; click a card to land on that session, PR, meeting link or app. The tray menu has **Listen hands-free**, **Type to me**, **Focus timer**, **Speak replies**, **Show Claude Code sessions** (their tiles and questions; off leaves only his own), **Mute** (on by default), **Dance!**, **Show/Hide** and **Quit**.
+Bob lives in a black island around the notch (or a small pill at the top of the screen on Macs without one), on every desktop, with no Dock icon. Clicks pass through everywhere except the island. Hover it for the cards; click a card to land on that session, PR, meeting link or app. A card stays until you dismiss it with its **×**; a PR's card clears itself once `gh pr merge` runs in any session.
+
+The right side of the notch keeps what lasts, in this order: **Dictating** with a running time while you hold fn, a meeting starting now or soon, the focus timer, then the song that's playing. A new message takes that spot for 4 s and then gives it back. Text too long for the space scrolls. The tray menu has **Listen hands-free**, **Type to me**, **Focus timer**, **Speak replies**, **Show Claude Code sessions** (their tiles and questions; off leaves only his own), **Mute** (on by default), **Dance!**, **Show/Hide** and **Quit**.
 
 If a Bob server is already running, `npm run dev` just opens the window against it.
 
@@ -170,6 +174,7 @@ If a Bob server is already running, `npm run dev` just opens the window against 
 | `npm test` | Vitest: event mapping, redaction, the animation queue, the settings merge |
 | `D` | debug overlay: last 10 events, current state, FPS |
 | `?state=typing` | loops one state |
+| `?lab` | test lab: every feature of the notch on a button, with a tour; it runs in the page, so your real Bob is untouched |
 | `?rig` / `?face` | skeleton check / face shape-key lab |
 | `?model=path.glb` | try another model without editing `config.json` |
 
