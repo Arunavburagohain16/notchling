@@ -153,7 +153,7 @@ Ask him to do something ("open my calendar and move standup to 3", "what's on my
 
 ## The island
 
-Bob lives in a black island around the notch (or a small pill at the top of the screen on Macs without one), on every desktop, with no Dock icon. Clicks pass through everywhere except the island. Hover it for the cards; click a card to land on that session, PR, meeting link or app. The tray menu has **Listen hands-free**, **Type to me**, **Focus timer**, **Speak replies**, **Show Claude Code sessions** (their tiles and questions; off leaves only his own), **Mute** (on by default), **Demo mode**, **Dance!**, **Show/Hide** and **Quit**.
+Bob lives in a black island around the notch (or a small pill at the top of the screen on Macs without one), on every desktop, with no Dock icon. Clicks pass through everywhere except the island. Hover it for the cards; click a card to land on that session, PR, meeting link or app. The tray menu has **Listen hands-free**, **Type to me**, **Focus timer**, **Speak replies**, **Show Claude Code sessions** (their tiles and questions; off leaves only his own), **Mute** (on by default), **Dance!**, **Show/Hide** and **Quit**.
 
 If a Bob server is already running, `npm run dev` just opens the window against it.
 

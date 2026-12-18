@@ -12,7 +12,7 @@ const mins = (ms) => Math.max(1, Math.round(ms / 60_000));
 
 /**
  * s: { version, update?: {version, headline}, listening, micMuted, micFixed (no level to mute), visible, track?: {name, artist, playing},
- *      focusEnds (0 = off), prefs: {sessions, meetings, music, water, bed, health, muted, speak, awake, provider, demo},
+ *      focusEnds (0 = off), prefs: {sessions, meetings, music, water, bed, health, muted, speak, awake, provider},
  *      perms: {microphone, accessibility, screen, camera} (true, false, or undefined = unknown) }
  * a: the actions, by name (see main.mjs).
  */
@@ -82,7 +82,6 @@ export function menuItems(s, a, now = Date.now()) {
       { label: 'Report a problem', click: a.report },
       { type: 'separator' },
       { label: 'Show the log', click: a.log },
-      { label: 'Demo mode', type: 'checkbox', checked: !!p.demo, click: () => a.toggle('demo') },
       { label: 'Open the test lab', click: a.lab },
     ] },
     { type: 'separator' },
