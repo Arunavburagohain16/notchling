@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bob the Notchling · open-source Skydive alternative for Mac, in your notch</title>
-<meta name="description" content="Bob the Notchling is a free, open-source Skydive alternative for Mac. He lives in your notch, watches your Claude Code sessions, does things on your Mac while you watch, and types what you say wherever your cursor is.">
+<meta name="description" content="Bob the Notchling is a free, open-source Skydive alternative for Mac. He lives in your notch, watches your Claude Code, Codex and Cursor sessions, does things on your Mac while you watch, and types what you say wherever your cursor is.">
 <link rel="canonical" href="https://notchling.souravdey.space/">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Bob the Notchling",
-  "description": "A free, open-source Skydive alternative for Mac: a helper in your MacBook notch that watches Claude Code sessions, does tasks on your Mac, talks and dictates.",
+  "description": "A free, open-source Skydive alternative for Mac: a helper in your MacBook notch that watches Claude Code, Codex, Cursor, OpenCode and Copilot CLI sessions, does tasks on your Mac, talks and dictates.",
   "url": "https://notchling.souravdey.space/",
   "applicationCategory": "UtilitiesApplication",
   "operatingSystem": "macOS",
@@ -256,7 +256,7 @@
   <div class="wrap">
     <img class="icon" src="media/icon.webp" width="96" height="96" alt="Bob the Notchling app icon">
     <h1><span class="line" style="--d:.05s">Meet Bob.</span><br><span class="line" style="--d:.18s">He lives in your notch.</span></h1>
-    <p class="lede">A small furry helper for your Mac. He watches your Claude Code sessions, does things on your Mac while you watch, and types what you say wherever your cursor is.</p>
+    <p class="lede">A small furry helper for your Mac. He watches your AI coding sessions, does things on your Mac while you watch, and types what you say wherever your cursor is.</p>
     <div class="buttons">
       <a class="btn primary dmg shine" href="#download">Download for Mac</a>
       <a class="btn ghost" href="#film">Watch the film <span>›</span></a>
@@ -291,11 +291,14 @@
     <h2 class="reveal">Small. Quiet. Surprisingly handy.</h2>
     <p class="sub reveal">Bob stays out of the way in the black island around your notch, and speaks up only when something needs you.</p>
     <div class="features">
-      <div class="card reveal"><h3>Your Claude Code sessions</h3><p>He reacts as each session reads, edits, runs and finishes. Hover the island for one tile per session, with PRs, failing builds and meetings too. Only a question breaks through.</p></div>
+      <div class="card reveal"><h3>Your AI coding sessions</h3><p>He reacts as each Claude Code session reads, edits, runs and finishes, and finds Codex, Cursor, OpenCode and Copilot CLI sessions on his own. Hover the island for one tile per session; they fold away 5 seconds later. Only a question breaks through.</p></div>
       <div class="card reveal"><h3>Hands on your Mac</h3><p>Ask him to do something and he does it while you watch, with his own cursor, step by step on the island, with a Stop button.</p></div>
       <div class="card reveal"><h3>Asks before it matters</h3><p>Sending, deleting, paying, accepting or installing? He asks first: <span class="k">↩</span> allows, <span class="k">esc</span> cancels. The check is in code, not left to the model.</p></div>
       <div class="card reveal"><h3>Talk to him</h3><p>Press <span class="k">⇧⌘Space</span> and just talk. He listens, answers in a box above his head, and keeps listening until you stop.</p></div>
       <div class="card reveal"><h3>Dictate anywhere</h3><p>Hold <span class="k">Fn</span>, talk, let go. Your words are cleaned up for the app in front, an email, a chat or a prompt, and typed where your caret is.</p></div>
+      <div class="card reveal"><h3>Instant commands</h3><p>“Lock the screen”, “dark mode”, “empty the trash”, “kill port 3000”, “pause”: done on the spot, with no model. Open any app by whatever name you call it.</p></div>
+      <div class="card reveal"><h3>Reads your screen</h3><p>“Copy the text on screen” or “read the QR code” and it's on your clipboard. Apple's Vision does it on your Mac; nothing is uploaded.</p></div>
+      <div class="card reveal"><h3>Tells you what's new</h3><p>When a new version is out, he says so once, shows a tile with its headline, and downloads it in one click.</p></div>
       <div class="card reveal"><h3>Your model, your choice</h3><p>Claude or Gemini with your own key, or open models like Llama and Qwen in Ollama or LM Studio, running on your Mac. Switch from the menu bar.</p></div>
     </div>
 
@@ -304,7 +307,7 @@
       <img src="media/asking.webp" width="1980" height="796" alt="Bob asks: Send “On your way, see you at 6!” to Jev in Messages? with Cancel and Allow buttons" loading="lazy">
     </div>
     <div class="show flip reveal">
-      <div class="text"><h3>Every session, one glance.</h3><p>Hover the island for a tile per Claude Code session, in its project's colour, with the one that needs you first. Click a tile to jump straight to it.</p></div>
+      <div class="text"><h3>Every session, one glance.</h3><p>Hover the island for a tile per coding session, in its project's colour, with the one that needs you first. Click a tile to jump straight to it, or × to dismiss it. A PR's “ready” tile clears itself once it's merged.</p></div>
       <img src="media/sessions.webp" width="2040" height="886" alt="Session tiles under the island: a PR ready, two sessions working, and a meeting in 5 minutes" loading="lazy">
     </div>
     <div class="show reveal">
@@ -341,15 +344,15 @@
     <p class="sub reveal">Bob notices what's happening on your Mac, changes his mood to match, and nudges you now and then. All of it runs on your Mac.</p>
     <div class="moods">
       <div class="mood reveal"><div class="tile"><em><i style="background:#bf5af2"></i>Focus timer</em><b>Focus · 25 min</b><small>then a 5 min break</small></div><p>Turn it on from the menu bar: he works alongside you, then stretches when it's break time.</p></div>
-      <div class="mood reveal"><div class="tile"><em><i style="background:#30d158"></i>Music</em><b>♪ Song — Artist</b><small>nodding along</small></div><p>When Spotify or Apple Music is playing, he nods along and shows what's on.</p></div>
-      <div class="mood reveal"><div class="tile"><em><i style="background:#64d2ff"></i>Calendar</em><b>Standup in 5</b><small>tapping his watch</small></div><p>A meeting about to start? He checks his watch. Click the tile to open the meeting link.</p></div>
+      <div class="mood reveal"><div class="tile"><em><i style="background:#ff375f"></i>Music</em><b>▶ Song — Artist</b><small>nodding along</small></div><p>When Spotify or Apple Music is playing, he nods along and shows what's on. Click the tile to play or pause.</p></div>
+      <div class="mood reveal"><div class="tile"><em><i style="background:#64d2ff"></i>Calendar</em><b>Standup in 5</b><small>tapping his watch</small></div><p>A meeting about to start? He checks his watch and shows your camera for a quick look. Click the tile to open the meeting link.</p></div>
       <div class="mood reveal"><div class="tile"><em><i style="background:#0a84ff"></i>Every 45 min</em><b>Water break</b><small>sipping some water</small></div><p>Every 45 active minutes, he takes a sip and reminds you to do the same.</p></div>
       <div class="mood reveal"><div class="tile"><em><i style="background:#ff453a"></i>Battery</em><b>Battery 9%</b><small>wringing his hands</small></div><p>At 10% and falling, he gets visibly worried.</p></div>
       <div class="mood reveal"><div class="tile"><em><i style="background:#ff9f0a"></i>CPU</em><b>Running hot</b><small>fanning his face</small></div><p>When your Mac is working flat out, so is he.</p></div>
       <div class="mood reveal"><div class="tile"><em><i style="background:#5e5ce6"></i>Late night</em><b>It's 1am… bed?</b><small>yawning</small></div><p>Between midnight and 5am, he yawns behind his hand every 20 minutes.</p></div>
       <div class="mood reveal"><div class="tile"><em><i style="background:#8e8e93"></i>Away</em><b>Sitting down</b><small>3 min idle</small></div><p>Step away for a few minutes and he sits down to wait for you.</p></div>
     </div>
-    <p class="note center reveal">Claude Code gets tiles too: a PR ready, a build or deploy failing, and a session waiting on your answer.</p>
+    <p class="note center reveal">Coding sessions get tiles too: a PR ready, a build or deploy failing, and a session waiting on your answer.</p>
   </div>
 </section>
 
@@ -364,6 +367,7 @@
           <li>Macs with Apple silicon (M1 and later) <span>· the download is arm64</span></li>
           <li>Notched MacBooks <span>· and a small pill at the top on Macs without a notch</span></li>
           <li>Claude Code session tracking <span>· one command, <a href="#connect">below</a></span></li>
+          <li>Codex, Cursor, OpenCode and Copilot CLI sessions <span>· found automatically, no setup</span></li>
           <li>Claude, Gemini, or a local model <span>· Ollama or LM Studio</span></li>
           <li>Speech on your Mac <span>· Apple speech on macOS 26+, or Whisper if you install it</span></li>
           <li>Spoken replies <span>· a voice that runs on your Mac, off by default</span></li>
@@ -419,8 +423,8 @@
       <details class="reveal"><summary>What leaves my Mac?</summary><p>Your voice doesn't: speech is transcribed on your Mac and the audio is deleted. Chat, tasks and dictation clean-up go to the model you picked. For a task, each step sends the buttons, fields and labels in the task app's windows (never other apps', password fields or password managers) and at most one screenshot of your main display, which is deleted right after it's sent. With a local model, nothing leaves your Mac at all.</p></details>
       <details class="reveal"><summary>What does it cost?</summary><p>The app is free. With Claude, chat and dictation use Haiku, the cheapest Claude model, which costs a typical user a few dollars a month or less; tasks cost more than chat, since each step is a model call. A local model in Ollama or LM Studio costs nothing.</p></details>
       <details class="reveal"><summary>Will he do something I didn't want?</summary><p>Before anything consequential (sending, posting, deleting, paying, accepting terms, changing settings) he asks, and no answer in two minutes counts as Cancel. That check runs in code before every action, not just when the model remembers. He never types passwords, card numbers or one-time codes, and Esc twice stops him.</p></details>
-      <details class="reveal"><summary>How do I get updates?</summary><p>Bob tells you when a newer release is out and links to it. Download the new .dmg and drag it over the old app.</p></details>
-      <details class="reveal"><summary>How do I uninstall him?</summary><p>Run the command above with <code>uninstall</code> to take his hooks out of Claude Code, quit him from the menu bar, and drag the app to the Trash. His settings and notes live in <code>~/.bob</code>; delete that folder too if you like.</p></details>
+      <details class="reveal"><summary>How do I get updates?</summary><p>Bob tells you himself when a new version is out: a bubble once, and a tile that downloads the new .dmg in one click. Drag it over the old app. With Homebrew, run <code>brew upgrade --cask bob-the-notchling</code>.</p></details>
+      <details class="reveal"><summary>How do I uninstall him?</summary><p>Run the command above with <code>uninstall</code> to take his hooks out of Claude Code, quit him from the menu bar, and drag the app to the Trash (with Homebrew: <code>brew uninstall --cask bob-the-notchling</code>). His settings and notes live in <code>~/.bob</code>; delete that folder too if you like.</p></details>
       <details class="reveal"><summary>Is Bob open source?</summary><p>Yes, under the MIT licence. The code is on <a href="https://github.com/Souravdey777/notchling">GitHub</a>.</p></details>
     </div>
   </div>
