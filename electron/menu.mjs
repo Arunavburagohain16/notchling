@@ -11,7 +11,7 @@ export const BRAINS = [
 const mins = (ms) => Math.max(1, Math.round(ms / 60_000));
 
 /**
- * s: { version, update?: {version, headline}, listening, micMuted, visible, track?: {name, artist, playing},
+ * s: { version, update?: {version, headline}, listening, micMuted, micFixed (no level to mute), visible, track?: {name, artist, playing},
  *      focusEnds (0 = off), prefs: {sessions, meetings, music, water, bed, health, muted, speak, awake, provider, demo},
  *      perms: {microphone, accessibility, screen, camera} (true, false, or undefined = unknown) }
  * a: the actions, by name (see main.mjs).
@@ -41,7 +41,9 @@ export function menuItems(s, a, now = Date.now()) {
       { label: 'Next', click: () => a.music('next') },
       { label: 'Previous', click: () => a.music('previous') },
     ] }] : []),
-    { label: s.micMuted ? 'Unmute my mic' : 'Mute my mic', sublabel: s.micMuted ? 'Muted for every app' : undefined, accelerator: 'Alt+Shift+M', click: a.mic },
+    s.micFixed
+      ? { label: 'Mute my mic', sublabel: "This mic's level can't be changed", enabled: false }
+      : { label: s.micMuted ? 'Unmute my mic' : 'Mute my mic', sublabel: s.micMuted ? 'Muted for every app' : undefined, accelerator: 'Alt+Shift+M', click: a.mic },
     s.focusEnds > now
       ? { label: 'Stop focus session', sublabel: `${mins(s.focusEnds - now)} min left`, click: () => a.focus(false) }
       : { label: 'Start a focus session', sublabel: '25 min, then a 5 min break', click: () => a.focus(true) },

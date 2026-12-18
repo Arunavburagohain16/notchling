@@ -538,11 +538,12 @@ function handle(ev: BuddyEvent) {
 async function cameraCheck() {
   const video = document.querySelector<HTMLVideoElement>('#mirror')!;
   if (!video.hidden) return;
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    video.srcObject = stream; video.hidden = false; await video.play();
-    setTimeout(() => { stream.getTracks().forEach((t) => t.stop()); video.srcObject = null; video.hidden = true; }, 15_000);
-  } catch { /* no camera, or not allowed */ }
+  let stream: MediaStream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: true }); } catch { return; }   // no camera, or not allowed
+  const off = () => { stream.getTracks().forEach((t) => t.stop()); video.srcObject = null; video.hidden = true; };
+  setTimeout(off, 15_000);   // set before play(), so the camera always goes off, even if playing fails
+  video.srcObject = stream; video.hidden = false;
+  video.play().catch(off);
 }
 new EventSource('/stream').onmessage = (m) => { if (listen) handle(JSON.parse(m.data)); };
 // Desktop shell (electron/main.mjs) sets window.bobShell from the tray and calls shell().

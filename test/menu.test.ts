@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { menuItems } from '../electron/menu.mjs';
 import { diskFreeGb, memoryFree } from '../server/ambient';
 import { QUIET_AFTER, Work } from '../server/awake';
+import { STILL_BUSY } from '../server/agents';
 
 const prefs = { sessions: true, meetings: true, music: true, water: true, bed: true, health: true, muted: true, speak: false, awake: true, provider: 'gemini', demo: false };
 const base = { version: '0.0.3', listening: true, micMuted: false, visible: true, track: null, focusEnds: 0, prefs, perms: { microphone: true, accessibility: true, screen: false, camera: undefined } };
@@ -24,6 +25,11 @@ describe('menu', () => {
     expect(find(items, 'AI coding sessions')?.checked).toBe(true);
     expect(find(items, "Bob's brain: Gemini")).toBeDefined();
     expect(find(items, 'Sound effects')?.checked).toBe(false);   // muted
+  });
+  it("disables mic mute when this mic's level can't be set", () => {
+    const row = find(menuItems({ ...base, micFixed: true }, a), 'Mute my mic') as Item & { enabled?: boolean };
+    expect(row.enabled).toBe(false);
+    expect(row.click).toBeUndefined();
   });
   it('counts only permissions it could check', () => {
     expect(find(menuItems(base, a), 'Permissions')?.sublabel).toBe('2 of 3 allowed');
@@ -55,6 +61,7 @@ describe('keep awake', () => {
     expect(w.busy(2000)).toBe(false);
     w.note('s2', 'running', 0);
     expect(w.busy(QUIET_AFTER + 1)).toBe(false);
+    expect(STILL_BUSY).toBeLessThan(QUIET_AFTER);   // a busy agent re-reports before keep-awake forgets it
   });
 });
 

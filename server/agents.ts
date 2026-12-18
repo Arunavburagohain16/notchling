@@ -13,6 +13,7 @@ const AGENTS: [string, RegExp][] = [
   ['OpenCode', /(?:^|\/)opencode(?:\s|$)/],
   ['Copilot', /(?:^|\/)copilot(?:\s|$)/],
 ];
+export const STILL_BUSY = 3 * 60_000;   // well inside awake.ts's QUIET_AFTER
 const BUSY_CPU = 2;   // % of a core: above it, it's thinking or running something
 
 /** `ps -axo pid=,pcpu=,args=` -> the agent processes in it. Apps (.app bundles) and editors' helpers don't count. */
@@ -42,6 +43,7 @@ export function cwds(lsof: string) {
 export function watchAgents(send: (ev: BuddyEvent) => void, every = 5000) {
   if (process.platform !== 'darwin') return;
   const last = new Map<string, BuddyEvent['state']>();   // session -> state last sent, so only changes go out
+  const sentAt = new Map<string, number>();              // a busy agent says so again every few minutes (keep-awake forgets after 10)
   async function scan() {
     const procs = findAgents((await run('ps', ['-axo', 'pid=,pcpu=,args=']).catch(() => ({ stdout: '' }))).stdout);
     const dirs = procs.length ? cwds((await run('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', procs.map((p) => p.pid).join(',')]).catch(() => ({ stdout: '' }))).stdout) : new Map();
@@ -54,10 +56,13 @@ export function watchAgents(send: (ev: BuddyEvent) => void, every = 5000) {
     }
     for (const [id, a] of now) {
       const state = a.cpu > BUSY_CPU ? 'typing' : 'idle';
-      if (last.get(id) !== state) send({ session: id, state, title: a.agent, project: path.basename(a.dir) });
+      if (last.get(id) !== state || (state === 'typing' && Date.now() - (sentAt.get(id) ?? 0) > STILL_BUSY)) {
+        send({ session: id, state, title: a.agent, project: path.basename(a.dir) });
+        sentAt.set(id, Date.now());
+      }
       last.set(id, state);
     }
-    for (const id of [...last.keys()]) if (!now.has(id)) { last.delete(id); send({ session: id, state: 'done' }); }
+    for (const id of [...last.keys()]) if (!now.has(id)) { last.delete(id); sentAt.delete(id); send({ session: id, state: 'done' }); }
   }
   const tick = () => scan().catch(() => {}).finally(() => setTimeout(tick, every).unref());
   tick();

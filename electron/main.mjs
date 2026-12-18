@@ -87,9 +87,11 @@ function talk(how = 'talkKey') {
 
 // ⌥⇧M: mutes the Mac's microphone for every app (input volume 0), and gives the old level back after.
 const osa = (script) => new Promise((resolve) => execFile('osascript', ['-e', script], (err, out) => resolve(err ? '' : out.trim())));
-const inputVolume = async () => Number(await osa('input volume of (get volume settings)')) || 0;
+/** The mic's input level, 0 to 100; NaN when this mic has none macOS can set (AirPods, many USB mics). */
+const inputVolume = async () => { const out = await osa('input volume of (get volume settings)'); return /^\d+$/.test(out) ? Number(out) : NaN; };
 async function toggleMic() {
   const now = await inputVolume();
+  if (Number.isNaN(now)) return void post('notice', { bubble: "can't mute this mic" }).catch(() => {});
   if (now > 0) { prefs.micLevel = now; save(); await osa('set volume input volume 0'); }
   else await osa(`set volume input volume ${prefs.micLevel || 75}`);
   post('notice', { bubble: now > 0 ? 'mic muted' : 'mic on' }).catch(() => {});
@@ -162,13 +164,15 @@ const ACTIONS = {
 };
 /** Tray click and right-click: read what's live (listening, the song, the timer, permissions), then show the menu. */
 async function openMenu(show) {
+  // Each lookup gets 400 ms: a slow page, osascript or server never keeps the menu (and Quit) from opening.
+  const within = (p, fallback) => Promise.race([p.catch(() => fallback), new Promise((r) => setTimeout(() => r(fallback), 400))]);
   const [listening, mic, now] = await Promise.all([
-    win.webContents.executeJavaScript('window.bob?.handsFree === true').catch(() => false),
-    inputVolume(),
-    fetch(`${URL}now`).then((r) => r.json()).catch(() => ({})),
+    within(win.webContents.executeJavaScript('window.bob?.handsFree === true'), false),
+    within(inputVolume(), NaN),
+    within(fetch(`${URL}now`).then((r) => r.json()), {}),
   ]);
   show(Menu.buildFromTemplate(menuItems({
-    version: app.getVersion(), update, listening, micMuted: mic === 0, visible: win.isVisible(),
+    version: app.getVersion(), update, listening, micMuted: mic === 0, micFixed: Number.isNaN(mic), visible: win.isVisible(),
     track: now.track ?? null, focusEnds: now.focusEnds ?? 0, prefs, perms: permissions(now.perms),
   }, ACTIONS)));
 }
