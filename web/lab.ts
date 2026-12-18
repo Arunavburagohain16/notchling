@@ -109,6 +109,7 @@ export function lab(m: Bob) {
   };
   // The island opens its tiles on hover; the lab keeps it open (More › Options) so you see them at once.
   let pinned = true;
+  m.presence.autoHide = !pinned;
   const pin = () => { if (pinned) document.getElementById('island')!.dispatchEvent(new PointerEvent('pointerenter')); };
   let timers: number[] = [];
   let active: HTMLElement | undefined;   // the row that's playing, lit until it's done
@@ -309,7 +310,7 @@ export function lab(m: Bob) {
   }))));
 
   sub('Options',
-    check('Keep the island open', true, (on) => { pinned = on; }),
+    check('Keep the island open', true, (on) => { pinned = on; m.presence.autoHide = !on; }),
     check('Listen to live Claude Code events', false, (on) => m.setListen(on)),
     check('Reduced motion', matchMedia('(prefers-reduced-motion: reduce)').matches, (on) => m.setReduced(on)),
     check('Sound', false, (on) => { m.prefs.muted = !on; }),

@@ -2,6 +2,7 @@ import type { BuddyEvent, Card } from '../server/events';
 
 const clock = () => Date.now() / 1000;   // wall time, seconds: the animation clock can be paused, and saved cards outlive a restart
 const SAVED = 'bob.sessions';
+const IDLE_HIDE = 5000;   // ms: the tiles fold away when the pointer rests on the notch this long without moving
 const REMIND_EVERY = 30;   // s between reminder chimes while a session waits on you
 const MAX_REMINDERS = 3;
 const DONE_FOR = 10 * 60;  // s a finished session keeps its tile once you've opened it
@@ -55,6 +56,9 @@ export class Presence {
   private renderedAt = 0;
   private shown = false;
   private leaveTimer = 0;
+  private idleTimer = 0;
+  /** Off in the test lab while it keeps the tiles open. */
+  autoHide = true;
   /** Tray › Show Claude Code sessions. Off: only his own hands' tile and questions show. */
   sessionsOn = true;
 
@@ -76,7 +80,8 @@ export class Presence {
     // Hovering the island or the tiles under it keeps them up; a short grace lets the pointer cross the gap.
     try { for (const [id, s] of JSON.parse(localStorage.getItem(SAVED) ?? '[]')) this.sessions.set(id, id === 'hands' ? { ...s, unseen: false } : s); } catch { /* none saved */ }
     for (const el of [hover, card]) {
-      el.addEventListener('pointerenter', () => { clearTimeout(this.leaveTimer); this.hovering = true; this.render(); });
+      // Any move, click or scroll on the island or a tile shows them and restarts the idle clock.
+      for (const type of ['pointerenter', 'pointermove', 'pointerdown', 'wheel']) el.addEventListener(type, () => this.poke(), { passive: true });
       el.addEventListener('pointerleave', () => {
         this.leaveTimer = window.setTimeout(() => { this.hovering = false; this.render(); }, 180);
       });
@@ -174,6 +179,11 @@ export class Presence {
   }
 
   private fresh = false;
+  private poke() {
+    clearTimeout(this.leaveTimer); clearTimeout(this.idleTimer);
+    if (!this.hovering) { this.hovering = true; this.render(); }
+    this.idleTimer = window.setTimeout(() => { if (this.autoHide && this.hovering) { this.hovering = false; this.render(); } }, IDLE_HIDE);
+  }
   /** The × in a tile's corner (shown on hover): puts the tile away without opening it. */
   private closable<T extends HTMLElement>(tile: T, close: () => void): T {
     const x = document.createElement('span');
