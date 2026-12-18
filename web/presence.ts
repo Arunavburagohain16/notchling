@@ -2,7 +2,7 @@ import type { BuddyEvent, Card } from '../server/events';
 
 const clock = () => Date.now() / 1000;   // wall time, seconds: the animation clock can be paused, and saved cards outlive a restart
 const SAVED = 'bob.sessions';
-const LEAVE_MS = 220;     // the tiles' fade-out, as #tiles.leaving in index.html
+const LEAVE_MS = 700;     // the tiles' pop played backwards (#tiles.leaving in index.html): .42 s + 7 × 40 ms stagger
 const SHOW_FOR = 5_000;    // ms the tiles stay after you use the notch or a shortcut; then only the notch is left
 const REMIND_EVERY = 30;   // s between reminder chimes while a session waits on you
 const MAX_REMINDERS = 3;

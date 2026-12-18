@@ -129,8 +129,8 @@
     #tiles .tile .x svg, #tiles .tile.tile .x svg { width: 10px; height: 10px; stroke: var(--label2); stroke-width: 1.8; }
     #tiles .tile .x:hover svg { stroke: #fff; }
     @keyframes pop { from { opacity: 0; transform: translateY(-10px) scale(.92); } }
-    #tiles.leaving .tile { animation: leave .22s ease-in forwards !important; pointer-events: none; }   /* !important: beats the inline animation: none */
-    @keyframes leave { to { opacity: 0; transform: translateY(-8px) scale(.94); } }
+    /* Hiding: the pop played backwards, same timing and stagger. !important beats the inline animation: none. */
+    #tiles.leaving .tile { animation: pop .42s var(--spring) calc(var(--i) * 40ms) reverse both !important; pointer-events: none; }
     #tiles .tile:hover { background: #1c1c1e; }
     #tiles .tile .head { display: flex; align-items: center; gap: 5px; min-width: 0; }
     #tiles .tile .head b, #tiles .tile .head em { flex: 1; min-width: 0; }
