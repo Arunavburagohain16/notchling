@@ -181,7 +181,7 @@ export class Presence {
     x.setAttribute('role', 'button');
     x.setAttribute('aria-label', 'Dismiss');
     x.title = 'Dismiss';
-    x.textContent = '×';
+    x.append(icon('M5 5l6 6M11 5l-6 6'));
     x.onclick = (e) => { e.stopPropagation(); close(); this.render(); };
     tile.append(x);
     return tile;
