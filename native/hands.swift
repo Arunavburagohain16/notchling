@@ -10,6 +10,7 @@ import AppKit
 import ApplicationServices
 import AVFoundation
 import Speech
+import Vision
 
 let MARK: Int64 = 0x4D494E49            // tags our own events, so our Escape presses never count as yours
 let src = CGEventSource(stateID: .hidSystemState)
@@ -410,6 +411,17 @@ func transcribe(_ path: String) async throws -> String {
 
 // MARK: commands
 
+/// An image on disk -> its text (lines, top to bottom) and any QR or barcode payloads, all on this Mac.
+func readImage(_ path: String) throws -> [String: Any] {
+  let handler = VNImageRequestHandler(url: URL(fileURLWithPath: path))
+  let text = VNRecognizeTextRequest(), codes = VNDetectBarcodesRequest()
+  text.recognitionLevel = .accurate
+  try handler.perform([text, codes])
+  let lines = (text.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+  let found = (codes.results ?? []).compactMap { $0.payloadStringValue }
+  return ["text": lines.joined(separator: "\n"), "codes": Array(NSOrderedSet(array: found)) as? [String] ?? found]
+}
+
 func point(_ cmd: [String: Any], _ key: String = "at") -> CGPoint? {
   guard let a = cmd[key] as? [Double], a.count == 2 else { return nil }
   return CGPoint(x: a[0], y: a[1])
@@ -486,6 +498,8 @@ func handle(_ cmd: [String: Any], reply: @escaping ([String: Any]) -> Void) thro
   case "type":
     type(cmd["text"] as? String ?? "")
     reply([:])
+  case "read":   // {file}: a screenshot -> {text, codes} (Vision: text and QR/barcodes)
+    reply(try readImage(cmd["file"] as? String ?? ""))
   case "transcribe":   // {file}: a WAV on disk -> {text}
     let file = cmd["file"] as? String ?? ""
     Task {

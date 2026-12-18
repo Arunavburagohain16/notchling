@@ -1,6 +1,8 @@
 // Quick Mac commands that need no model: "lock the screen", "dark mode", "what's on port 3000", "kill port 3000",
 // "pause the music". Anything that can't be undone (emptying the trash, killing a process) asks first.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import os from 'node:os';
 import { promisify } from 'node:util';
 import { act } from './hands.ts';
@@ -9,12 +11,14 @@ const run = promisify(execFile);
 const osa = (script: string) => run('osascript', ['-e', script]);
 
 export type MacCommand =
-  | { cmd: 'lock' | 'sleep_display' | 'empty_trash' | 'eject' | 'dark' | 'light' | 'toggle_dark' | 'hide_icons' | 'show_icons' }
+  | { cmd: 'lock' | 'screen_text' | 'screen_qr' | 'sleep_display' | 'empty_trash' | 'eject' | 'dark' | 'light' | 'toggle_dark' | 'hide_icons' | 'show_icons' }
   | { cmd: 'music'; arg: 'playpause' | 'next' | 'previous' }
   | { cmd: 'port' | 'kill_port'; port: number };
 
 const RULES: [RegExp, (m: RegExpExecArray) => MacCommand][] = [
   [/^lock (?:the |my )?(?:screen|mac|computer)$/, () => ({ cmd: 'lock' })],
+  [/^(?:copy|grab) (?:the |all the |all )?text (?:on|from) (?:the |my )?screen$/, () => ({ cmd: 'screen_text' })],
+  [/^(?:read|scan) (?:the |this )?(?:qr(?: code)?|barcode)(?: on (?:the |my )?screen)?$/, () => ({ cmd: 'screen_qr' })],
   [/^(?:sleep|turn off) (?:the |my )?(?:display|screen)$/, () => ({ cmd: 'sleep_display' })],
   [/^empty (?:the |my )?(?:trash|bin)$/, () => ({ cmd: 'empty_trash' })],
   [/^eject (?:all|everything|all (?:the )?(?:disks|drives))$/, () => ({ cmd: 'eject' })],
@@ -47,6 +51,16 @@ export function listeners(out: string) {
 }
 const onPort = async (port: number) => listeners((await run('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-FpcL']).catch(() => ({ stdout: '' }))).stdout);
 
+/** The screen, read on this Mac by Apple's Vision (his hands helper): its text and any QR codes. */
+async function readScreen() {
+  const file = path.join(os.tmpdir(), `bob-read-${process.pid}.png`);
+  try {
+    await run('screencapture', ['-x', '-t', 'png', '-m', file]);
+    return await act<{ text: string; codes: string[] }>('read', { file });
+  } finally { fs.rmSync(file, { force: true }); }
+}
+const copy = (text: string) => new Promise<void>((resolve) => { const p = spawn('pbcopy'); p.on('close', () => resolve()); p.stdin.end(text); });
+
 export interface MacDeps { ask(question: string): Promise<boolean>; music(arg: 'playpause' | 'next' | 'previous'): Promise<{ name: string; playing: boolean } | null> }
 
 /** Runs it and says what happened, in a line. */
@@ -55,6 +69,18 @@ export async function runMac(c: MacCommand, deps: MacDeps): Promise<string> {
     case 'lock':
       await act('key', { text: 'ctrl+cmd+q' });   // his hands helper holds Accessibility; osascript would need its own
       return 'Locked.';
+    case 'screen_text': {
+      const { text } = await readScreen();
+      if (!text.trim()) return "I couldn't find any text on your screen.";
+      await copy(text);
+      return `Copied ${text.split('\n').length} lines from your screen.`;
+    }
+    case 'screen_qr': {
+      const { codes } = await readScreen();
+      if (!codes.length) return "I don't see a QR code on your screen.";
+      await copy(codes[0]);
+      return `Copied: ${codes[0].slice(0, 200)}${codes.length > 1 ? ` (and ${codes.length - 1} more)` : ''}`;
+    }
     case 'sleep_display': await run('pmset', ['displaysleepnow']); return 'Display off.';
     case 'empty_trash':
       if (!(await deps.ask('Empty the trash? This can’t be undone.'))) return 'Left the trash alone.';
