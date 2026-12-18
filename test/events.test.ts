@@ -28,8 +28,8 @@ describe('mapHook', () => {
     expect(mapHook({ hook_event_name: 'Notification' })?.state).toBe('needs_attention');
     expect(mapHook({ hook_event_name: 'Stop' })?.state).toBe('done');
     expect(mapHook({ hook_event_name: 'StopFailure' })?.state).toBe('failed_turn');
-    expect(mapHook({ hook_event_name: 'SubagentStart', agent_id: 'a1' })).toMatchObject({ state: 'thinking', clone: 'add', agentId: 'a1' });
-    expect(mapHook({ hook_event_name: 'SubagentStop', agent_id: 'a1' })).toEqual({ clone: 'remove', agentId: 'a1', session: undefined });
+    expect(mapHook({ hook_event_name: 'SubagentStart', agent_id: 'a1' })).toMatchObject({ state: 'thinking', bubble: 'calling in help' });
+    expect(mapHook({ hook_event_name: 'SubagentStop', agent_id: 'a1' })).toEqual({ session: undefined });
     expect(mapHook({ hook_event_name: 'SessionStart' })).toBeNull();
     expect(mapHook({ hook_event_name: 'BobDance' })?.state).toBe('dance');
   });
