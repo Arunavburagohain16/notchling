@@ -25,6 +25,7 @@ export interface BuddyEvent {
   badge?: { kind: 'pr' | 'fail' | 'build'; text: string; url?: string } | null;   // a session's PR, failing tests or build; null clears
   card?: Card;                // a tile that isn't a Claude Code session: a meeting, the focus timer (ambient.ts)
   uncard?: string;            // that tile's id: gone
+  mirror?: boolean;          // before a meeting: the page shows your camera for a few seconds
   dictate?: 'start' | 'stop' | 'cancel';   // hold-Fn dictation: the page records while it's held
 }
 

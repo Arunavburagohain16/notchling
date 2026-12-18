@@ -14,6 +14,7 @@ export const AWAY_AFTER = 3 * MIN;     // no keyboard/mouse this long -> he sits
 export const WATER_EVERY = 45 * MIN;   // active (not away) time between water reminders
 export const FOCUS = 25 * MIN, BREAK = 5 * MIN;
 const MEETING_LEAD = 5 * MIN;          // remind this far ahead
+const CAMERA_CHECK = 2.5 * MIN;        // show the camera this far ahead (checked once a minute)
 const NIGHT_YAWN_EVERY = 20 * MIN;     // midnight to 5am
 
 export interface Signals { away: boolean; lowBattery: boolean; hot: boolean; focus: boolean; music: string }
@@ -102,7 +103,7 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
   const prefs: AmbientPrefs = { meetings: true, music: true, water: true, bed: true, health: true };
   let track: Track | null = null, lowMemory = false, diskDay = '';
   let base: State = 'idle', lastWater = Date.now(), lastYawn = 0, focusTimer: NodeJS.Timeout | undefined;
-  const reminded = new Set<string>();
+  const reminded = new Set<string>(), checked = new Set<string>();
   const session = 'ambient';
   // While focusing, only meetings get through: everything else is held and counted on the focus tile.
   let held: string[] = [], focusEnds = 0;
@@ -146,13 +147,15 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
       type Ev = { title: string; start: number; url?: string; location?: string; notes?: string };
       for (const e of JSON.parse((await jxa(CALENDAR)) || '[]') as Ev[]) {
         const key = `${e.title}@${e.start}`;
+        // About 2 minutes out: a look at yourself before the call (the page shows the camera for a few seconds).
+        if (!checked.has(key) && e.start - Date.now() <= CAMERA_CHECK) { checked.add(key); send({ mirror: true, bubble: 'camera check', session }); }
         if (reminded.has(key)) continue;
         reminded.add(key);
         send({ card: { id: `meeting:${key}`, kind: 'meeting', title: e.title || 'Meeting', at: e.start, url: callLink(e.url, e.location, e.notes) } });
         say('meeting', `${short(e.title || 'meeting', 20)} in ${Math.max(1, Math.round((e.start - Date.now()) / MIN))}`, true);
       }
     } catch { /* no calendar access */ }
-    if (reminded.size > 200) reminded.clear();
+    if (reminded.size > 200) { reminded.clear(); checked.clear(); }
   }
 
   /** Pomodoro: FOCUS minutes working with you, a stretch, BREAK minutes off, repeat until stopped. */

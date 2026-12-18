@@ -516,6 +516,7 @@ function handle(ev: BuddyEvent) {
   if (ev.base) anim.setBase(ev.base, now);
   const ambient = ev.session === 'ambient';      // server/ambient.ts: not a Claude Code session
   if (ev.dictate) return dictate(ev.dictate);
+  if (ev.mirror) cameraCheck();
   if (ev.session === 'hands' && (ev.work || ev.state)) handsJoined();
   if (ev.card || ev.uncard) presence.setCard(ev);   // a meeting or the focus timer: a tile of its own
   // Tray › Show Claude Code sessions off: they never reach the island (no tiles, questions, chimes).
@@ -532,6 +533,16 @@ function handle(ev: BuddyEvent) {
   if (ev.state === 'done' || ev.state === 'failed_turn') clones.clearSession(now, ev.session);
   if (ev.state && !forced && (waits || !presence.isWaiting)) play(ev.state);   // keep waving until answered
   if (ev.state && !prefs.muted) chime(ev.state);
+}
+/** Before a meeting: your camera, mirrored under the island for 15 s. No camera access = just the bubble. */
+async function cameraCheck() {
+  const video = document.querySelector<HTMLVideoElement>('#mirror')!;
+  if (!video.hidden) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = stream; video.hidden = false; await video.play();
+    setTimeout(() => { stream.getTracks().forEach((t) => t.stop()); video.srcObject = null; video.hidden = true; }, 15_000);
+  } catch { /* no camera, or not allowed */ }
 }
 new EventSource('/stream').onmessage = (m) => { if (listen) handle(JSON.parse(m.data)); };
 // Desktop shell (electron/main.mjs) sets window.bobShell from the tray and calls shell().
