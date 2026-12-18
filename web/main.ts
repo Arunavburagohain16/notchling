@@ -250,7 +250,7 @@ let reducedOverride: boolean | null = null;        // lab toggle; null follows t
 const clones = new Clones(template, scene);
 // Clicking the question in the "needs you" card opens that terminal; clicking the bar opens the chat (below).
 const presence = new Presence(msgBox.querySelector<HTMLElement>('.text')!, island, card, sessionColor,
-  () => { if (!prefs.muted) chime('needs_attention'); }, () => !controls.enabled);
+  () => { if (!prefs.muted) chime('needs_attention'); }, () => !controls.enabled || params.has('lab'));   // the lab tests the tiles too
 
 // Desktop: the window is click-through except over the island (electron/preload.cjs).
 const desktop = (window as unknown as {
