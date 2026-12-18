@@ -6,13 +6,14 @@ import path from 'node:path';
 import os from 'node:os';
 import { promisify } from 'node:util';
 import { act } from './hands.ts';
+import type { MusicCmd } from './ambient.ts';
 
 const run = promisify(execFile);
 const osa = (script: string) => run('osascript', ['-e', script]);
 
 export type MacCommand =
   | { cmd: 'lock' | 'screen_text' | 'screen_qr' | 'sleep_display' | 'empty_trash' | 'eject' | 'dark' | 'light' | 'toggle_dark' | 'hide_icons' | 'show_icons' }
-  | { cmd: 'music'; arg: 'playpause' | 'next' | 'previous' }
+  | { cmd: 'music'; arg: MusicCmd }
   | { cmd: 'port' | 'kill_port'; port: number };
 
 const RULES: [RegExp, (m: RegExpExecArray) => MacCommand][] = [
@@ -27,7 +28,9 @@ const RULES: [RegExp, (m: RegExpExecArray) => MacCommand][] = [
   [/^toggle dark mode$/, () => ({ cmd: 'toggle_dark' })],
   [/^(?:hide|clean up) (?:the |my )?desktop(?: icons)?$/, () => ({ cmd: 'hide_icons' })],
   [/^show (?:the |my )?desktop icons$/, () => ({ cmd: 'show_icons' })],
-  [/^(?:pause|stop|play|resume)(?: the)?(?: music| song| spotify)?$/, () => ({ cmd: 'music', arg: 'playpause' })],
+  // "stop" alone is left to Bob (it may mean him); "stop the music" pauses.
+  [/^(?:pause(?: the)?(?: music| song| spotify)?|stop(?: the)? (?:music|song|spotify))$/, () => ({ cmd: 'music', arg: 'pause' })],
+  [/^(?:play|resume)(?: the)?(?: music| song| spotify)?$/, () => ({ cmd: 'music', arg: 'play' })],
   [/^(?:next|skip)(?: (?:song|track))?$|^skip (?:this )?(?:song|track)$/, () => ({ cmd: 'music', arg: 'next' })],
   [/^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$/, () => ({ cmd: 'music', arg: 'previous' })],
   [/^(?:what'?s|what is|who'?s) (?:running )?on port (\d{1,5})$/, (m) => ({ cmd: 'port', port: Number(m[1]) })],
@@ -61,7 +64,7 @@ async function readScreen() {
 }
 const copy = (text: string) => new Promise<void>((resolve) => { const p = spawn('pbcopy'); p.on('close', () => resolve()); p.stdin.end(text); });
 
-export interface MacDeps { ask(question: string): Promise<boolean>; music(arg: 'playpause' | 'next' | 'previous'): Promise<{ name: string; playing: boolean } | null> }
+export interface MacDeps { ask(question: string): Promise<boolean>; music(arg: MusicCmd): Promise<{ name: string; playing: boolean } | null> }
 
 /** Runs it and says what happened, in a line. */
 export async function runMac(c: MacCommand, deps: MacDeps): Promise<string> {
@@ -101,7 +104,7 @@ export async function runMac(c: MacCommand, deps: MacDeps): Promise<string> {
       return c.cmd === 'hide_icons' ? 'Desktop icons hidden. Say "show desktop icons" to bring them back.' : 'Desktop icons are back.';
     case 'music': {
       const t = await deps.music(c.arg);
-      return t ? (c.arg === 'playpause' ? `${t.playing ? 'Playing' : 'Paused'} ${t.name}.` : `Now: ${t.name}.`) : 'Nothing is playing in Spotify or Music.';
+      return t ? (c.arg === 'play' || c.arg === 'pause' || c.arg === 'playpause' ? `${t.playing ? 'Playing' : 'Paused'} ${t.name}.` : `Now: ${t.name}.`) : 'Nothing is playing in Spotify or Music.';
     }
     case 'port': {
       const l = await onPort(c.port);

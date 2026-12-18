@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createServer as createVite } from 'vite';
 import { mapHook, RELEASE_URL, updateCard, type BuddyEvent, type Card } from './events.ts';
-import { callLink, startAmbient } from './ambient.ts';
+import { callLink, startAmbient, type MusicCmd } from './ambient.ts';
 import { stayAwake, Work } from './awake.ts';
 import { watchAgents } from './agents.ts';
 import { chat, describeNow, isBusy, type Activity } from './brain.ts';
@@ -313,11 +313,11 @@ async function handleSettings(req: http.IncomingMessage, res: http.ServerRespons
   sendJson(res, {});
 }
 
-/** POST /music {"cmd": "playpause"|"next"|"previous"} (tray, or a spoken "pause"): answers with the track now. */
+/** POST /music {"cmd": "play"|"pause"|"playpause"|"next"|"previous"} (tray, or a spoken "pause"): answers with the track now. */
 async function handleMusic(req: http.IncomingMessage, res: http.ServerResponse) {
   const { cmd } = await readJson(req);
-  if (cmd !== 'playpause' && cmd !== 'next' && cmd !== 'previous') return res.writeHead(400).end();
-  sendJson(res, { track: await ambient.music(cmd) });
+  if (!['play', 'pause', 'playpause', 'next', 'previous'].includes(cmd as string)) return res.writeHead(400).end();
+  sendJson(res, { track: await ambient.music(cmd as MusicCmd) });
 }
 
 /** POST /pomodoro {"on": true|false}: start or stop the focus timer (tray). */

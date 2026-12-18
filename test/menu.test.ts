@@ -66,6 +66,10 @@ describe('quick mac commands', () => {
     expect(macCommand("What's on port 3000?")).toEqual({ cmd: 'port', port: 3000 });
     expect(macCommand('kill port 5173')).toEqual({ cmd: 'kill_port', port: 5173 });
     expect(macCommand('next song')).toEqual({ cmd: 'music', arg: 'next' });
+    expect(macCommand('pause')).toEqual({ cmd: 'music', arg: 'pause' });   // never a toggle: "pause" can't start the music
+    expect(macCommand('stop the music')).toEqual({ cmd: 'music', arg: 'pause' });
+    expect(macCommand('Play the song')).toEqual({ cmd: 'music', arg: 'play' });
+    expect(macCommand('stop')).toBeUndefined();   // may mean Bob, not the player
     expect(macCommand('empty the trash')).toEqual({ cmd: 'empty_trash' });
     expect(macCommand('Copy the text on screen')).toEqual({ cmd: 'screen_text' });
     expect(macCommand('read the QR code on screen')).toEqual({ cmd: 'screen_qr' });

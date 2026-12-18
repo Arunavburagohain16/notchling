@@ -54,9 +54,11 @@ function run() {
 }`;
 export const trackLine = (t: Track | null) => (t ? `${t.name} — ${t.artist}` : '');
 /** Play/pause, next or previous in that player. Never launches one. */
-export function control(t: Track | null, cmd: 'playpause' | 'next' | 'previous') {
+/** play and pause say which they mean (a spoken "pause" never starts the music); playpause toggles, like the tray button. */
+export type MusicCmd = 'play' | 'pause' | 'playpause' | 'next' | 'previous';
+export function control(t: Track | null, cmd: MusicCmd) {
   if (!t || !MAC) return Promise.resolve('');
-  return run('osascript', ['-e', `tell application "${t.app}" to ${cmd === 'next' ? 'next track' : cmd === 'previous' ? 'previous track' : 'playpause'}`]);
+  return run('osascript', ['-e', `tell application "${t.app}" to ${cmd === 'next' ? 'next track' : cmd === 'previous' ? 'previous track' : cmd}`]);
 }
 
 // Timed events starting in the next few minutes, via EventKit (so recurring ones like a standup show up).
@@ -188,7 +190,7 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
   }
   /** The tray's live rows: the song and the focus timer. */
   const now = () => ({ track: prefs.music ? track : null, focus: s.focus, focusEnds: s.focus ? focusEnds : 0 });
-  async function music(cmd: 'playpause' | 'next' | 'previous') {
+  async function music(cmd: MusicCmd) {
     await control(track, cmd);
     await new Promise((r) => setTimeout(r, 400));   // let the player settle, then read it back
     try { track = JSON.parse((await jxa(MUSIC)) || 'null'); } catch { /* keep the old one */ }
