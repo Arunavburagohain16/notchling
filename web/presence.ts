@@ -210,7 +210,18 @@ export class Presence {
     this.fresh = !this.shown;   // animate in once per hover, not on every refresh
     this.card.hidden = false;
     this.shown = true;
-    this.card.replaceChildren(...tiles.slice(0, 8).map((t, i) => t.make(i)));
+    const next = tiles.slice(0, 8).map((t, i) => t.make(i));
+    const old = [...this.card.children] as HTMLElement[];
+    // Same tiles as on screen (this runs every second): keep them and take only the new clicks. Re-made under the
+    // pointer, a tile loses its hover for a frame and its × pops in again: it blinks. Inline styles differ (pop or not).
+    const looks = (el: Element) => el.outerHTML.replace(/ style="[^"]*"/g, '');
+    if (old.length === next.length && old.every((o, i) => looks(o) === looks(next[i]))) {
+      old.forEach((o, i) => {
+        o.onclick = next[i].onclick;
+        const x = o.querySelector<HTMLElement>('.x');
+        if (x) x.onclick = next[i].querySelector<HTMLElement>('.x')!.onclick;
+      });
+    } else this.card.replaceChildren(...next);
   }
 
   private fresh = false;
