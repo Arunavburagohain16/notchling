@@ -2,7 +2,7 @@
 // Everything is read locally (osascript, pmset, ioreg, os.loadavg) and only turned into events for the page.
 import { execFile } from 'node:child_process';
 import os from 'node:os';
-import type { BuddyEvent, Card, State } from './events.ts';
+import type { BuddyEvent, Card } from './events.ts';
 
 // The call link in a calendar event (its URL, location or notes): the meeting tile's click joins it.
 const CALL = /https:\/\/(?:[\w-]+\.)?(?:zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com|around\.co)\/[^\s"'<>]*/;
@@ -26,12 +26,14 @@ export const LOW_DISK_GB = 10, LOW_MEMORY_PCT = 10;
 export interface Track { app: 'Spotify' | 'Music'; name: string; artist: string; playing: boolean }
 
 /** What he does when nothing else is going on. You being away wins; music is the least of it. */
-export function baseState(s: Signals): State {
-  if (s.away) return 'sit';
-  if (s.lowBattery) return 'worried';
+export type Mood = 'idle' | 'away' | 'battery' | 'hot' | 'focus' | 'music';
+/** What's going on around you, for Bob's brain (the most pressing first). */
+export function mood(s: Signals): Mood {
+  if (s.away) return 'away';
+  if (s.lowBattery) return 'battery';
   if (s.hot) return 'hot';
-  if (s.focus) return 'typing';        // working alongside you
-  if (s.music) return 'bop';
+  if (s.focus) return 'focus';
+  if (s.music) return 'music';
   return 'idle';
 }
 
@@ -114,48 +116,43 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
     shownTrack = key;
     send(card ? { card } : { uncard: 'music' });
   };
-  let base: State = 'idle', lastWater = Date.now(), lastYawn = 0, focusTimer: NodeJS.Timeout | undefined;
+  let lastWater = Date.now(), lastYawn = 0, focusTimer: NodeJS.Timeout | undefined;
   const reminded = new Set<string>(), checked = new Set<string>();
   const session = 'ambient';
   // While focusing, only meetings get through: everything else is held and counted on the focus tile.
   let held: string[] = [], focusEnds = 0;
   const focusCard = () => send({ card: { id: 'focus', kind: 'focus', title: s.focus ? 'Focus' : 'Held back', at: s.focus ? focusEnds : undefined, held } });
-  const say = (state: State | undefined, bubble: string, urgent = false) => {
+  const say = (bubble: string, urgent = false, icon?: BuddyEvent['icon']) => {
     if (s.focus && !urgent) { held.push(bubble); focusCard(); return; }
-    send({ state, bubble, session });
-  };
-  const update = () => {
-    const next = baseState(s);
-    if (next !== base) { base = next; send({ base }); }
+    send({ bubble, session, icon });
   };
 
   async function system() {
     const [pct, idle] = MAC ? await Promise.all([battery(), idleMs()]) : [100, 0];
     const away = idle >= AWAY_AFTER;
-    if (pct <= 10 && !s.lowBattery && prefs.health) say(undefined, `battery ${pct}%`, true);
+    if (pct <= 10 && !s.lowBattery && prefs.health) say(`battery ${pct}%`, true);
     Object.assign(s, { away, lowBattery: prefs.health && pct <= 10, hot: prefs.health && hot() });
     if (MAC && prefs.health) {
       const [mem, disk] = await Promise.all([run('memory_pressure', []), run('df', ['-k', '/'])]);
       const free = memoryFree(mem), gb = diskFreeGb(disk), day = new Date().toDateString();
-      if (free < LOW_MEMORY_PCT && !lowMemory) say('worried', "memory's tight", true);
+      if (free < LOW_MEMORY_PCT && !lowMemory) say("memory's tight", true);
       lowMemory = free < LOW_MEMORY_PCT;
-      if (gb < LOW_DISK_GB && diskDay !== day) { diskDay = day; say('worried', `disk almost full · ${Math.floor(gb)} GB left`, true); }
+      if (gb < LOW_DISK_GB && diskDay !== day) { diskDay = day; say(`disk almost full · ${Math.floor(gb)} GB left`, true); }
     }
     if (!away) {
       try { track = JSON.parse((await jxa(MUSIC)) || 'null'); } catch { track = null; }
       const music = track?.playing && prefs.music ? trackLine(track) : '';
-      if (music && music !== s.music) say(undefined, `♪ ${short(music)}`);
+      if (music && music !== s.music) say(`♪ ${short(music)}`);
       s.music = music;
       showTrack();
     }
-    update();
   }
 
   async function clockwork() {
     const now = Date.now(), h = new Date(now).getHours();
     if (s.away) lastWater = now; // away time doesn't count
-    else if (now - lastWater >= WATER_EVERY) { lastWater = now; if (prefs.water) say('drink', 'water break'); }
-    if (!s.away && h < 5 && now - lastYawn >= NIGHT_YAWN_EVERY) { lastYawn = now; if (prefs.bed) say('yawn', `it's ${hourLabel(h)}… bed?`); }
+    else if (now - lastWater >= WATER_EVERY) { lastWater = now; if (prefs.water) say('water break', false, 'glass'); }
+    if (!s.away && h < 5 && now - lastYawn >= NIGHT_YAWN_EVERY) { lastYawn = now; if (prefs.bed) say(`it's ${hourLabel(h)}… bed?`, false, 'moon'); }
     if (prefs.meetings) try {
       type Ev = { title: string; start: number; url?: string; location?: string; notes?: string };
       for (const e of JSON.parse((await jxa(CALENDAR)) || '[]') as Ev[]) {
@@ -165,7 +162,7 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
         if (reminded.has(key)) continue;
         reminded.add(key);
         send({ card: { id: `meeting:${key}`, kind: 'meeting', title: e.title || 'Meeting', at: e.start, url: callLink(e.url, e.location, e.notes) } });
-        say('meeting', `${short(e.title || 'meeting', 20)} in ${Math.max(1, Math.round((e.start - Date.now()) / MIN))}`, true);
+        say(`${short(e.title || 'meeting', 20)} in ${Math.max(1, Math.round((e.start - Date.now()) / MIN))}`, true, 'clock');
       }
     } catch { /* no calendar access */ }
     if (reminded.size > 200) { reminded.clear(); checked.clear(); }
@@ -175,18 +172,18 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
   function focus(on: boolean) {
     clearTimeout(focusTimer);
     const work = () => {
-      say(undefined, `focus · ${FOCUS / MIN} min`);
-      s.focus = true; held = []; focusEnds = Date.now() + FOCUS; update(); focusCard();
+      say(`focus · ${FOCUS / MIN} min`);
+      s.focus = true; held = []; focusEnds = Date.now() + FOCUS; focusCard();
       focusTimer = setTimeout(rest, FOCUS);
     };
     // Focus over: what it held stays as a "Held back" tile until you look; nothing held, no tile.
     const settle = () => (held.length ? focusCard() : send({ uncard: 'focus' }));
     const rest = () => {
-      s.focus = false; update(); settle(); say('stretch', `break · ${BREAK / MIN} min`);
+      s.focus = false; settle(); say(`break · ${BREAK / MIN} min`, false, 'figure');
       focusTimer = setTimeout(work, BREAK);
     };
     if (on) work();
-    else if (s.focus) { s.focus = false; update(); settle(); say(undefined, 'focus off'); }
+    else if (s.focus) { s.focus = false; settle(); say('focus off'); }
   }
 
   const tick = (f: () => Promise<void>, ms: number) => { f(); setInterval(f, ms).unref(); };
@@ -198,7 +195,6 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
     if (!prefs.music) s.music = '';
     showTrack();
     if (!prefs.health) Object.assign(s, { lowBattery: false, hot: false });
-    update();
   }
   /** The tray's live rows: the song and the focus timer. */
   const now = () => ({ track: prefs.music ? track : null, focus: s.focus, focusEnds: s.focus ? focusEnds : 0 });
@@ -212,5 +208,5 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
 
   /** The music tile as it is now, for a page that just connected. */
   const song = () => (prefs.music ? musicCard(track) : null);
-  return { focus, base: () => base, configure, now, music, song };
+  return { focus, mood: () => mood(s), configure, now, music, song };
 }

@@ -81,16 +81,8 @@ const listening: Procedural = (t, ctx) => over(t, ctx, {
   lUpperArm: [-0.25, 0, 0.35], rUpperArm: [-0.25, 0, -0.35],
 });
 
-// Reading: leans forward, eyes sweeping left and right.
-const reading: Procedural = (t, ctx) => over(t, ctx, {
-  spine: [0.18, 0, 0],
-  head: [0.18, sin(t * 1.1) * 0.3, sin(t * 1.1) * 0.06],
-  lUpperArm: [-0.6, 0, 0.2], rUpperArm: [-0.6, 0, -0.2],   // holding the page up
-  lForeArm: [-0.5, 0, 0], rForeArm: [-0.5, 0, 0],
-});
-
-// Typing: both stubs tapping fast in turn, body bobbing with the rhythm.
-const typing: Procedural = (t, ctx) => {
+// Working (reading, editing, running, thinking): both stubs tapping fast in turn, body bobbing with the rhythm.
+const working: Procedural = (t, ctx) => {
   const f = ctx.reduced ? 7 : 13, l = Math.max(0, sin(t * f)), r = Math.max(0, sin(t * f + PI));
   return over(t, ctx, {
     hipsMove: [0, (l + r) * 0.004, 0],
@@ -101,28 +93,8 @@ const typing: Procedural = (t, ctx) => {
   });
 };
 
-// Running a command: a busy waddle in place, side to side, arms pumping.
-const running: Procedural = (t, ctx) => {
-  const s = sin(t * 5.5);
-  return over(t, ctx, {
-    hipsMove: [s * 0.02, hop(t, 0.57) * 0.025, 0],
-    hips: [0, s * 0.12, s * 0.12],
-    head: [0.05, -s * 0.1, -s * 0.12],
-    lUpperArm: [-0.5 * s, 0, 0.3], rUpperArm: [0.5 * s, 0, -0.3],
-    lUpperLeg: [0, 0, -s * 0.12], rUpperLeg: [0, 0, -s * 0.12],
-  });
-};
-
-// Thinking: one stub to his chin, slow sway, head tilted up and to the side.
-const thinking: Procedural = (t, ctx) => over(t, ctx, {
-  hips: [0, 0, sin(t * 0.8) * 0.06],
-  head: [-0.12, sin(t * 0.6) * 0.12, 0.2],
-  rUpperArm: [-1.9, 0, 0.4],   // a stub this short can't bend to the chin: forward, up and in reads the same
-  lUpperArm: [-0.2, 0, 0.3],
-});
-
-// Error: a startled jolt and a fast "nope" wobble that dies out, then a slump.
-const error: Procedural = (t, ctx) => {
+// Failed (a tool or the whole turn): a startled jolt and a fast "nope" wobble that dies out, then a slump.
+const failed: Procedural = (t, ctx) => {
   const wob = sin(t * 22) * Math.exp(-t * 3) * 0.3;
   return over(t, ctx, {
     hipsMove: [0, t < 0.25 ? hop(t, 0.25) * 0.04 : 0, 0],
@@ -156,17 +128,6 @@ const done: Procedural = (t, ctx) => {
   });
 };
 
-// Failed: deflates. Head and body droop, arms limp, one slow sigh.
-const failedTurn: Procedural = (t, ctx) => {
-  const d = smooth(0, 1, t), sigh = sin(Math.min(t, 3) * PI / 3) * 0.02;
-  return over(t, ctx, {
-    hipsMove: [0, -0.02 * d - sigh, 0],
-    spine: [0.25 * d, 0, 0],
-    head: [0.35 * d, 0, 0.1 * d],
-    lUpperArm: [0.1, 0, 0.02], rUpperArm: [0.1, 0, -0.02],
-  });
-};
-
 // Dance: bouncing on the beat, body twisting, arms taking turns in the air.
 const dance: Procedural = (t, ctx) => {
   const b = 2.2, s = sin(t * PI * b);
@@ -194,87 +155,6 @@ const sleep: Procedural = (t, ctx) => over(t, ctx, {
   lUpperArm: [0, 0, 0.3], rUpperArm: [0, 0, -0.3],
 });
 
-// You stepped away: sits on the floor, swinging his feet and looking around.
-const sit: Procedural = (t, ctx) => over(t, ctx, {
-  ...plop(t, ctx),
-  lLowerLeg: [0.3 + sin(t * 2) * 0.25, 0, 0], rLowerLeg: [0.3 - sin(t * 2) * 0.25, 0, 0],
-  head: [0.05, sin(t * 0.4) * 0.35, sin(t * 0.4) * 0.1],
-  lUpperArm: [-0.3, 0, 0.5], rUpperArm: [-0.3, 0, -0.5],
-});
-
-// Worried: hunched, shivering, stubs held together in front.
-const worried: Procedural = (t, ctx) => {
-  const sh = sin(t * 30) * 0.012 * k(ctx);
-  return over(t, ctx, {
-    hipsMove: [sh, -0.015, 0],
-    spine: [0.15, 0, 0],
-    head: [0.2, sin(t * 1.5) * 0.15, 0],
-    lUpperArm: [-0.9, 0.3, -0.2], rUpperArm: [-0.9, -0.3, 0.2],
-    lForeArm: [-0.6, 0, 0], rForeArm: [-0.6, 0, 0],
-  });
-};
-
-// Hot: wilting, fanning himself with one stub.
-const hot: Procedural = (t, ctx) => over(t, ctx, {
-  hipsMove: [0, -0.015, 0],
-  spine: [0.1, 0, 0.08],
-  head: [-0.1, 0, -0.15],
-  rUpperArm: [-1.3, 0, -0.9 + sin(t * 14) * 0.3], rForeArm: [-0.6, 0, 0],
-  lUpperArm: [0, 0, 0.1],
-});
-
-// Bop: head bobbing to music, small bounce, swaying arms.
-const bop: Procedural = (t, ctx) => {
-  const b = 2, s = sin(t * PI * b);
-  return over(t, ctx, {
-    hipsMove: [0, hop(t, 1 / b) * 0.02, 0],
-    hips: [0, 0, s * 0.08],
-    head: [Math.abs(s) * 0.15, 0, s * 0.1],
-    lUpperArm: [-0.2, 0, 0.4 + s * 0.2], rUpperArm: [-0.2, 0, -0.4 + s * 0.2],
-  });
-};
-
-// Meeting soon: a jumpy start, then taps his wrist and points up at the island.
-const meeting: Procedural = (t, ctx) => over(t, ctx, {
-  hipsMove: [0, t < 0.4 ? hop(t, 0.4) * 0.05 : 0, 0],
-  head: [-0.2, 0, 0.1],
-  rUpperArm: [-2.4, 0, -0.3 + sin(t * 6) * 0.1], rForeArm: [-0.2, 0, 0],   // pointing up
-  lUpperArm: [-0.9, 0, 0.3], lForeArm: [-0.9, 0.5, 0],                     // tapping the "watch"
-});
-
-// Water break: lifts a stub to his mouth and tips his head back for a sip.
-const drink: Procedural = (t, ctx) => {
-  const up = env(t, 0.2, 0.7, 2, 2.6), sip = env(t, 0.8, 1.1, 1.8, 2.1);
-  return over(t, ctx, {
-    head: [-0.35 * sip, 0, 0],
-    spine: [-0.1 * sip, 0, 0],
-    rUpperArm: [-1.6 * up, 0, -0.3 * up], rForeArm: [-1.1 * up, 0.3 * up, 0],
-  });
-};
-
-// Stretch: rises onto tiptoe, both stubs high, leaning to each side.
-const stretch: Procedural = (t, ctx) => {
-  const up = env(t, 0.2, 1, 3.6, 4.4), lean = sin(Math.max(0, t - 1) * 1.6) * 0.18 * up;
-  return over(t, ctx, {
-    hipsMove: [0, 0.03 * up, 0],
-    spine: [-0.15 * up, 0, lean],
-    head: [-0.25 * up, 0, lean * 0.6],
-    ...armsUp(up),
-  });
-};
-
-// Yawn: head back, stubs half up, a slow sway, then settles.
-const yawn: Procedural = (t, ctx) => {
-  const y = env(t, 0.3, 0.9, 2.4, 3.2);
-  return over(t, ctx, {
-    spine: [-0.12 * y, 0, 0],
-    head: [-0.35 * y, 0, sin(t * 2) * 0.05 * y],
-    lUpperArm: [-0.4 * y, 0, 1.4 * y], rUpperArm: [-0.4 * y, 0, -1.4 * y],
-    lForeArm: [0, 0, 0.6 * y], rForeArm: [0, 0, -0.6 * y],
-  });
-};
-
 export const MASCOT_ANIMS: Record<State, Procedural> = {
-  idle, sleep, sit, worried, hot, bop, meeting, drink, stretch, yawn, listening, reading, typing, running, thinking, error,
-  needs_attention: needsAttention, done, failed_turn: failedTurn, dance,
+  idle, sleep, listening, working, needs_attention: needsAttention, done, failed, dance,
 };

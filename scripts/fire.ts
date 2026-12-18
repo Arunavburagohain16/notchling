@@ -2,6 +2,7 @@
 import { SAMPLES } from './samples.ts';
 
 const ALIASES: Record<string, string> = {
+  working: 'typing', failed: 'error',   // the states' names, for npm run fire -- <state>
   UserPromptSubmit: 'listening', PreToolUse: 'typing', PostToolUseFailure: 'error', PermissionRequest: 'needs_attention',
   Notification: 'needs_attention', Stop: 'done', StopFailure: 'failed_turn', SubagentStart: 'subagent_start', SubagentStop: 'subagent_stop',
 };

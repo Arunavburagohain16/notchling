@@ -2,6 +2,8 @@ import type { BuddyEvent, Card } from '../server/events';
 
 const clock = () => Date.now() / 1000;   // wall time, seconds: the animation clock can be paused, and saved cards outlive a restart
 const SAVED = 'bob.sessions';
+const LEAVE_MS = 700;     // the tiles' pop played backwards (#tiles.leaving in index.html): .42 s + 7 × 40 ms stagger
+const SHOW_FOR = 5_000;    // ms the tiles stay after you use the notch or a shortcut; then only the notch is left
 const REMIND_EVERY = 30;   // s between reminder chimes while a session waits on you
 const MAX_REMINDERS = 3;
 const DONE_FOR = 10 * 60;  // s a finished session keeps its tile once you've opened it
@@ -47,14 +49,21 @@ function icon(d: string) {
 export class Presence {
   private readonly sessions = new Map<string, Session>();
   private readonly cards = new Map<string, Card>();   // meetings and the focus timer
+  private readonly dismissed = new Set<string>();     // cards whose tile you closed with ×; the ear still shows them
   private waiting?: string;          // session waiting for you
   private latest?: string;
   private remindAt = 0;
   private reminders = 0;
-  private hovering = false;
+  private showing = false;
   private renderedAt = 0;
   private shown = false;
+  private hideTimer = 0;
+  private onTile = false;   // the pointer is on a tile: they stay up
   private leaveTimer = 0;
+  /** Off in the test lab while it keeps the tiles open. */
+  private auto = true;
+  get autoHide() { return this.auto; }
+  set autoHide(on: boolean) { this.auto = on; if (on && this.showing) this.show(); }   // the 5 s start over, so they do go
   /** Tray › Show Claude Code sessions. Off: only his own hands' tile and questions show. */
   sessionsOn = true;
 
@@ -73,14 +82,24 @@ export class Presence {
       if (down && Math.hypot(e.screenX - down.x, e.screenY - down.y) < 5 && this.active()) this.open();
       down = undefined;
     });
-    // Hovering the island or the tiles under it keeps them up; a short grace lets the pointer cross the gap.
-    try { for (const [id, s] of JSON.parse(localStorage.getItem(SAVED) ?? '[]')) this.sessions.set(id, id === 'hands' ? { ...s, unseen: false } : s); } catch { /* none saved */ }
-    for (const el of [hover, card]) {
-      el.addEventListener('pointerenter', () => { clearTimeout(this.leaveTimer); this.hovering = true; this.render(); });
-      el.addEventListener('pointerleave', () => {
-        this.leaveTimer = window.setTimeout(() => { this.hovering = false; this.render(); }, 180);
-      });
-    }
+    // Saved before the seven states: failed_turn/error are 'failed', the old kinds of work are 'working'.
+    const OLD: Record<string, string> = { failed_turn: 'failed', error: 'failed', reading: 'working', typing: 'working', running: 'working', thinking: 'working' };
+    try {
+      for (const [id, s] of JSON.parse(localStorage.getItem(SAVED) ?? '[]') as [string, Session][]) {
+        if (s.state && OLD[s.state]) s.state = OLD[s.state];
+        this.sessions.set(id, id === 'hands' ? { ...s, unseen: false } : s);
+      }
+    } catch { /* none saved */ }
+    // Hovering or clicking the island, or a tile: the tiles show (again) for SHOW_FOR. A tile, not the row: the row
+    // is 440 px wide, and passing under the menu bar over its empty part kept them up for good.
+    // While the pointer rests on a tile they stay; the SHOW_FOR starts over when it leaves.
+    for (const type of ['pointerenter', 'pointerdown']) hover.addEventListener(type, () => this.show());
+    const onTile = (t: EventTarget | null) => t instanceof Element && !!t.closest('#tiles .tile');
+    // On the document: tiles are re-made every second, so the one under the pointer never says it was left.
+    const track = (now: boolean) => { if (now !== this.onTile) { this.onTile = now; if (this.showing) this.show(); } };
+    document.addEventListener('pointerover', (e) => track(onTile(e.target)));
+    document.addEventListener('pointerleave', () => track(false));
+    card.addEventListener('pointerdown', () => this.show());
   }
 
   note(ev: BuddyEvent) {
@@ -99,11 +118,11 @@ export class Presence {
       s.title ??= ev.title;   // the session's first prompt you sent while he watched, like the app's session title
       if (ev.bubble) s.activity = ev.bubble;
       s.last = now;
-      s.state = ev.state;
+      s.state = ev.state === 'failed' && !ev.ended ? 'working' : ev.state;   // a failed tool mid-turn: still working
       s.confirm = !!ev.confirm;
       // Finished: waits for you to look. Any new prompt means you're back in it.
       // His own hands' tasks you watched happen: their card leaves 10 min after, like a session you've opened.
-      s.unseen = id === 'hands' ? false : ev.state === 'done' || ev.state === 'failed_turn' ? true : ev.state === 'listening' ? false : s.unseen;
+      s.unseen = id === 'hands' ? false : s.state === 'done' || s.state === 'failed' ? true : s.state === 'listening' ? false : s.unseen;
       this.sessions.delete(id); this.sessions.set(id, s);     // most recent last
       if (this.sessions.size > 16) this.sessions.delete(this.sessions.keys().next().value!);
       this.latest = id;
@@ -122,9 +141,20 @@ export class Presence {
 
   /** A meeting or the focus timer (server/ambient.ts): a tile of its own, not a session. */
   setCard(ev: BuddyEvent) {
-    if (ev.card) this.cards.set(ev.card.id, ev.card);
-    if (ev.uncard) this.cards.delete(ev.uncard);
+    if (ev.card) { this.cards.set(ev.card.id, ev.card); this.dismissed.delete(ev.card.id); }   // news about it: its tile is back
+    if (ev.uncard) { this.cards.delete(ev.uncard); this.dismissed.delete(ev.uncard); }
     this.render();
+  }
+
+  /** What stays in the right ear between messages: a meeting about to start, the focus timer, the song playing. */
+  status(): { text: string; meta?: string; icon: 'clock' | 'timer' | 'note'; tint: string } | undefined {
+    const ms = clock() * 1000, mins = (at = ms) => Math.max(0, Math.round((at - ms) / 60_000));
+    const c = (kind: Card['kind']) => [...this.cards.values()].find((x) => x.kind === kind);
+    const focus = c('focus'), music = c('music');
+    const meeting = [...this.cards.values()].filter((x) => x.kind === 'meeting' && x.at && ms < x.at + 10 * 60_000).sort((a, b) => a.at! - b.at!)[0];
+    if (meeting?.at) return { text: meeting.title, meta: mins(meeting.at) ? `in ${mins(meeting.at)}m` : 'now', icon: 'clock', tint: '#ff9f0a' };
+    if (focus?.at) return { text: focus.title, meta: `${mins(focus.at)}m left`, icon: 'timer', tint: '#bf5af2' };
+    if (music?.playing) return { text: music.note ? `${music.title} — ${music.note}` : music.title, icon: 'note', tint: '#ff375f' };
   }
 
   /** True while some session is waiting for you (the bubble stays up until then). */
@@ -132,7 +162,7 @@ export class Presence {
 
   update() {
     const now = clock();
-    if (this.hovering && now > this.renderedAt + 1) this.render();   // keep minutes and states fresh
+    if (this.showing && now > this.renderedAt + 1) this.render();   // keep minutes and states fresh
     if (!this.isWaiting || now < this.remindAt || this.reminders >= MAX_REMINDERS) return;
     this.reminders++;
     this.remindAt = now + REMIND_EVERY;
@@ -151,13 +181,14 @@ export class Presence {
     const now = (this.renderedAt = clock());
     // Only real sessions (a project folder) and his hands: Dance, the demo and the timer carry no project.
     const live = [...this.sessions.entries()].reverse().filter(([id, s]) => (id === 'hands' || (this.sessionsOn && s.project)) &&
-      now - s.last < (s.unseen ? UNSEEN_FOR : s.state === 'done' || s.state === 'failed_turn' ? DONE_FOR : QUIET_FOR));
+      now - s.last < (s.unseen ? UNSEEN_FOR : s.state === 'done' || s.state === 'failed' ? DONE_FOR : QUIET_FOR));
     const ms = now * 1000, MIN = 60_000;
     // A meeting counts from 5 min before until 10 min after it starts; then it's gone.
-    const cards = [...this.cards.values()].filter((c) => c.kind !== 'meeting' || ms < (c.at ?? 0) + 10 * MIN);
+    for (const c of this.cards.values()) if (c.kind === 'meeting' && ms >= (c.at ?? 0) + 10 * MIN) { this.cards.delete(c.id); this.dismissed.delete(c.id); }
+    const cards = [...this.cards.values()].filter((c) => !this.dismissed.has(c.id));
     // Needs you → a meeting about to start → failed → PR ready → working → coming up → done; newest first within each.
     const rank = ([id, s]: [string, Session]) => id === this.waiting ? 0 : s.badge && s.badge.kind !== 'pr' ? 1 : s.badge?.kind === 'pr' ? 2
-      : s.state === 'done' || s.state === 'idle' || s.state === 'failed_turn' ? 5 : 3;
+      : s.state === 'done' || s.state === 'idle' || s.state === 'failed' ? 5 : 3;
     const cardRank = (c: Card) => c.kind === 'meeting' ? ((c.at ?? 0) - ms < 2 * MIN ? 0.5 : 4) : c.kind === 'update' ? 4.5 : c.kind === 'music' ? 5.5 : 6;
     type Tile = { rank: number; make: (i: number) => HTMLButtonElement };
     const tiles: Tile[] = [
@@ -165,15 +196,60 @@ export class Presence {
       ...cards.map((c) => ({ rank: cardRank(c), make: (i: number) => this.cardTile(c, ms, i) })),
     ];
     tiles.sort((a, b) => a.rank - b.rank);
-    const show = this.hovering && this.active() && tiles.length > 0;
-    if (!show) { this.card.hidden = true; this.shown = false; return; }
+    const show = this.showing && this.active() && tiles.length > 0;
+    if (!show) {
+      if (this.shown) {   // fade out (CSS .leaving), then hide
+        this.shown = false;
+        this.card.classList.add('leaving');
+        this.leaveTimer = window.setTimeout(() => { this.card.hidden = true; this.card.classList.remove('leaving'); }, LEAVE_MS);
+      } else if (!this.card.classList.contains('leaving')) this.card.hidden = true;
+      return;
+    }
+    clearTimeout(this.leaveTimer);   // shown again mid-fade
+    this.card.classList.remove('leaving');
     this.fresh = !this.shown;   // animate in once per hover, not on every refresh
     this.card.hidden = false;
     this.shown = true;
-    this.card.replaceChildren(...tiles.slice(0, 8).map((t, i) => t.make(i)));
+    const next = tiles.slice(0, 8).map((t, i) => t.make(i));
+    const old = [...this.card.children] as HTMLElement[];
+    // Same tiles as on screen (this runs every second): keep them and take only the new clicks. Re-made under the
+    // pointer, a tile loses its hover for a frame and its × pops in again: it blinks. Inline styles differ (pop or not).
+    const looks = (el: Element) => el.outerHTML.replace(/ style="[^"]*"/g, '');
+    if (old.length === next.length && old.every((o, i) => looks(o) === looks(next[i]))) {
+      old.forEach((o, i) => {
+        o.onclick = next[i].onclick;
+        const x = o.querySelector<HTMLElement>('.x');
+        if (x) x.onclick = next[i].querySelector<HTMLElement>('.x')!.onclick;
+      });
+    } else this.card.replaceChildren(...next);
   }
 
   private fresh = false;
+  /** You used the notch or a shortcut (talk, hands-free, dictation): the tiles appear at once, for SHOW_FOR. */
+  show() {
+    clearTimeout(this.hideTimer);
+    if (!this.showing) { this.showing = true; this.render(); }
+    this.hideTimer = window.setTimeout(() => { if (this.autoHide && this.showing && !this.onTile) { this.showing = false; this.render(); } }, SHOW_FOR);
+  }
+  /** The × in a tile's corner (shown on hover): puts the tile away without opening it. */
+  private closable<T extends HTMLElement>(tile: T, close: () => void): T {
+    const x = document.createElement('span');
+    x.className = 'x';
+    x.setAttribute('role', 'button');
+    x.setAttribute('aria-label', 'Dismiss');
+    x.title = 'Dismiss';
+    x.append(icon('M5 5l6 6M11 5l-6 6'));
+    x.onclick = (e) => { e.stopPropagation(); close(); this.render(); };
+    tile.append(x);
+    return tile;
+  }
+  /** Everything gone: sessions and tiles (the test lab starts and resets with this). */
+  clear() {
+    this.sessions.clear(); this.cards.clear();
+    this.waiting = this.latest = undefined;
+    this.save(); this.render();
+  }
+
   /** One shape for every tile: the project line (or the title) led by its icon or colour dot, the title, one status line. */
   private tile(kind: string, i: number, mark: string | undefined, title: string, status: string, above = '', tip = '') {
     const tile = document.createElement('button');
@@ -198,13 +274,13 @@ export class Presence {
     const waiting = id === this.waiting, done = s.state === 'done' || s.state === 'idle';
     const hands = id === 'hands';
     // His hands, finished: the "last task" tile, named by the app it ended in; click brings that app forward.
-    const task = hands && !waiting && (done || s.state === 'failed_turn') && !!s.project;
+    const task = hands && !waiting && (done || s.state === 'failed') && !!s.project;
     const kind = waiting ? (s.confirm ? 'approval' : 'waiting') : task ? 'task' : s.badge?.kind ?? (done ? 'done' : 'working');
     const mark = { approval: ICON.shield, waiting: ICON.ask, pr: ICON.pr, fail: ICON.fail, build: ICON.build, task: ICON.task }[kind as string]
       ?? this.color(s.project ?? id);   // one colour per project, the same in every session of it
     const seen = (t: string) => (s.unseen ? `${t} · not seen` : t);
     const status = kind === 'approval' ? 'Allow / Cancel' : waiting ? 'Needs you' : task ? s.activity : s.badge ? s.badge.text
-      : done ? seen('Done') : s.state === 'failed_turn' ? seen('Stopped') : `Working${mins ? ` · ${mins}m` : ''}`;
+      : done ? seen('Done') : s.state === 'failed' ? seen('Stopped') : `Working${mins ? ` · ${mins}m` : ''}`;
     const title = hands ? (task ? s.project! : 'On your Mac') : s.title ?? s.project!;
     const tile = this.tile(kind, i, mark, title, status, !hands && s.title ? s.project : '',
       [s.title, s.project, s.activity].filter(Boolean).join(' · '));
@@ -214,7 +290,8 @@ export class Presence {
       else this.open(id, true, kind === 'pr' ? s.badge?.url : undefined);
       this.render();
     };
-    return tile;
+    // A question still waiting keeps its tile: putting it away wouldn't answer it.
+    return waiting ? tile : this.closable(tile, () => { this.sessions.delete(id); if (this.latest === id) this.latest = undefined; this.save(); });
   }
 
   private cardTile(c: Card, ms: number, i: number) {
@@ -243,6 +320,6 @@ export class Presence {
       if (c.kind === 'focus' && !c.at) this.cards.delete(c.id);   // "Held back" read: gone
       this.render();
     };
-    return tile;
+    return this.closable(tile, () => this.dismissed.add(c.id));   // the song's tile comes back when the song or play/pause changes
   }
 }

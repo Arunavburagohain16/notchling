@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { baseState, callLink, hourLabel, musicCard } from '../server/ambient';
+import { mood, callLink, hourLabel, musicCard } from '../server/ambient';
 
 describe('ambient', () => {
   const calm = { away: false, lowBattery: false, hot: false, focus: false, music: '' };
-  it('picks the resting mood: away > battery > hot > focus > music > idle', () => {
-    expect(baseState(calm)).toBe('idle');
-    expect(baseState({ ...calm, music: 'x' })).toBe('bop');
-    expect(baseState({ ...calm, music: 'x', focus: true })).toBe('typing');
-    expect(baseState({ ...calm, focus: true, hot: true })).toBe('hot');
-    expect(baseState({ ...calm, hot: true, lowBattery: true })).toBe('worried');
-    expect(baseState({ ...calm, lowBattery: true, away: true })).toBe('sit');
+  it('picks the mood for the brain: away > battery > hot > focus > music > idle', () => {
+    expect(mood(calm)).toBe('idle');
+    expect(mood({ ...calm, music: 'x' })).toBe('music');
+    expect(mood({ ...calm, music: 'x', focus: true })).toBe('focus');
+    expect(mood({ ...calm, focus: true, hot: true })).toBe('hot');
+    expect(mood({ ...calm, hot: true, lowBattery: true })).toBe('battery');
+    expect(mood({ ...calm, lowBattery: true, away: true })).toBe('away');
   });
   it('labels hours', () => {
     expect([0, 1, 11, 12, 13].map(hourLabel)).toEqual(['12am', '1am', '11am', '12pm', '1pm']);

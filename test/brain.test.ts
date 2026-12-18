@@ -19,7 +19,7 @@ describe('describeNow', () => {
   });
 
   it('says when nothing is going on, and names the mood', () => {
-    const note = describeNow([], 'sit', at);
+    const note = describeNow([], 'away', at);
     expect(note).toContain('No Claude Code activity in the last 30 minutes.');
     expect(note).toContain('away from the keyboard');
     expect(describeNow([], 'idle', at)).not.toContain('Right now');

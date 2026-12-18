@@ -1,11 +1,8 @@
 // Hook JSON -> the small, redacted event the page sees. Raw tool_input never leaves this file.
 
 export type State =
-  | 'idle' | 'listening' | 'reading' | 'typing' | 'running' | 'thinking'
-  | 'error' | 'needs_attention' | 'done' | 'failed_turn' | 'dance'
-  | 'sleep'                    // page-only: the controller dozes off on its own, the server never sends it
-  // Ambient (ambient.ts): held moods for when nothing else is going on, and one-off reminders.
-  | 'sit' | 'worried' | 'hot' | 'bop' | 'meeting' | 'drink' | 'stretch' | 'yawn';
+  | 'idle' | 'listening' | 'working' | 'needs_attention' | 'done' | 'failed' | 'dance'
+  | 'sleep';                   // page-only: the controller dozes off on its own, the server never sends it
 
 export interface BuddyEvent {
   state?: State;              // absent = no state change
@@ -13,12 +10,12 @@ export interface BuddyEvent {
   session?: string;
   project?: string;           // basename of the session's working folder, for the hover card
   title?: string;             // what you asked the session (UserPromptSubmit), redacted: names its card
-  base?: State;               // ambient: what he falls back to instead of idle
   reply?: { text?: string; done?: boolean };   // chat (brain.ts): streamed text, then done
   confirm?: string;           // hands.ts: id of a pending "may I?" the island can answer (Allow / Cancel)
   work?: { task: string; step: number; doing: string } | null;   // hands.ts: what he's doing now; null = finished
   meta?: string;              // small grey text after the status line ("6 steps")
-  icon?: 'bolt';              // status line icon instead of the state's: bolt = done instantly, no model
+  icon?: 'bolt' | 'clock' | 'glass' | 'figure' | 'moon';   // status line icon instead of the state's: bolt = done instantly, no model
+  ended?: true;               // with failed: the turn (or hands task) is over, not just one tool that failed
   setup?: { accessibility: boolean; screen: boolean };   // hands.ts: the permissions checklist, ticking as you allow them
   badge?: { kind: 'pr' | 'fail' | 'build'; text: string; url?: string } | null;   // a session's PR, failing tests or build; null clears
   card?: Card;                // a tile that isn't a Claude Code session: a meeting, the focus timer (ambient.ts)
@@ -105,13 +102,6 @@ function toolBubble(tool: string, input: Record<string, unknown>): string {
   return prettifyTool(tool);
 }
 
-function toolState(tool: string): State {
-  if (READ_TOOLS.has(tool)) return 'reading';
-  if (EDIT_TOOLS.has(tool)) return 'typing';
-  if (tool === 'Bash') return 'running';
-  return 'thinking';
-}
-
 // Tiles (web/presence.ts): a PR the session opened, and whether its tests last failed.
 const TEST_CMD = /\b(npm|pnpm|yarn|bun)\s+(run\s+)?test\b|\b(vitest|jest|pytest|mocha|playwright test)\b|\b(go|cargo|swift|mix|dotnet)\s+test\b|\bmake\s+test\b/;
 export const isTest = (cmd: string) => TEST_CMD.test(cmd);
@@ -145,10 +135,10 @@ function mapEvent(p: HookPayload): BuddyEvent | null {
       const title = redact(str(p.prompt).replace(/<([a-z][\w-]*)[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 60);
       return { state: 'listening', bubble: 'on it', session, ...(title ? { title } : {}) };
     }
-    case 'PreToolUse': return { state: toolState(tool), bubble: redact(toolBubble(tool, p.tool_input ?? {})), session };
+    case 'PreToolUse': return { state: 'working', bubble: redact(toolBubble(tool, p.tool_input ?? {})), session };
     case 'PostToolUse': return bashResult(p, session);
     case 'PostToolUseFailure': {
-      const ev: BuddyEvent = { state: 'error', bubble: "that didn't work", session };
+      const ev: BuddyEvent = { state: 'failed', bubble: "that didn't work", session };
       const cmd = str(p.tool_input?.command), build = buildKind(cmd);
       return isTest(cmd) ? { ...ev, badge: { kind: 'fail', text: 'Tests failed' } }
         : build ? { ...ev, badge: { kind: 'build', text: build } } : ev;
@@ -156,8 +146,8 @@ function mapEvent(p: HookPayload): BuddyEvent | null {
     case 'PermissionRequest': return { state: 'needs_attention', bubble: redact(`needs your OK: ${toolBubble(tool, p.tool_input ?? {})}`), session };
     case 'Notification': return { state: 'needs_attention', bubble: 'waiting for you', session };
     case 'Stop': return { state: 'done', bubble: 'done', session };
-    case 'StopFailure': return { state: 'failed_turn', bubble: 'hit an error', session };
-    case 'SubagentStart': return { state: 'thinking', bubble: 'calling in help', session };
+    case 'StopFailure': return { state: 'failed', bubble: 'hit an error', session, ended: true };
+    case 'SubagentStart': return { state: 'working', bubble: 'calling in help', session };
     case 'SubagentStop': return { session };
     case 'BobDance': return { state: 'dance', bubble: 'dance break!', session }; // tray / fire, not a Claude Code event
     default: return null;

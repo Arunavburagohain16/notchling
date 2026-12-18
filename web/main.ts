@@ -9,7 +9,7 @@ import { Face, PRESETS } from './face';
 import type { BuddyEvent, State } from '../server/events';
 import { DEMO_ORDER, SAMPLES, demoHold } from '../scripts/samples';
 import { Presence } from './presence';
-import { fillBubble } from './bubble';
+import { fillBubble, scrollIfLong } from './bubble';
 import { chime } from './sound';
 import { Speaker, record } from './voice';
 
@@ -120,7 +120,13 @@ const BAR = Math.max(32, menuBar), NOTCH = menuBar >= 32 ? 200 : 0;
 island.style.setProperty('--bar', `${BAR}px`);
 island.style.setProperty('--notch', `${NOTCH}px`);
 island.classList.toggle('floating', !NOTCH);
-let liveUntil = 0, zzz = false;
+let liveUntil = 0, zzz = false, liveKey = '';   // liveKey: the lasting line on show ('' = a message)
+// The right ear's widest: what the window (electron/main.mjs, 460 px) leaves beside the notch, or the left ear without one.
+const EAR_MAX = Math.min(260, NOTCH ? (innerWidth - NOTCH) / 2 : innerWidth - BAR - 12);
+// Room for the text: the ear less padding, badge and gap (42) and the mic dot with its margin (21) when it shows.
+const micRoom = () => (island.querySelector<HTMLElement>('.micdot')!.hidden ? 0 : 21);
+const textRoom = () => EAR_MAX - 42 - micRoom();
+let roomWas = 0;
 const sessionColor = (id = '') => {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -129,9 +135,11 @@ const sessionColor = (id = '') => {
 /** The desktop app shows the status line beside his cursor; a plain browser tab keeps it in the island. */
 function atCursor() { return 'bobDesktop' in window; }
 let liveAtCursor = false;
-function say(text: string, session?: string, sticky = false, state?: State, meta?: string, icon?: 'bolt') {
+function say(text: string, session?: string, sticky = false, state?: State, meta?: string, icon?: BuddyEvent['icon']) {
   zzz = state === 'sleep';
   fillBubble(live, text, sessionColor(session), state, meta, icon);
+  scrollIfLong(live, (roomWas = textRoom()));
+  liveKey = '';
   if (state) island.dataset.state = state;
   liveUntil = sticky ? Infinity : performance.now() + 4000;
   // Desktop work (his hands) shows beside his cursor (native/hands.swift); everything else stays in the island.
@@ -191,19 +199,35 @@ function layout() {
   workBox.hidden = !work || !!attn;
   const tall = !!attn || !workBox.hidden || !chatBox.hidden;
   // The status line (done, opened Safari...) always shows in the island; his hands' also shows by the cursor.
-  const showLive = !tall && (performance.now() < liveUntil || zzz);
+  // Between messages the right ear keeps what lasts: a meeting about to start, the focus timer, the song playing.
+  // Holding fn to dictate comes first: it's what you're doing right now. The mic dot beside it moves with your voice.
+  const secs = Math.floor((performance.now() - dictatingSince) / 1000);
+  const message = !dictation && performance.now() < liveUntil && !zzz;
+  const lasting = dictation ? { text: 'Dictating', meta: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, icon: 'mic' as const, tint: '#ff9f0a' }
+    : message ? undefined : presence.status();
+  if (lasting) {
+    const key = `${lasting.icon}|${lasting.text}|${lasting.meta}`;
+    if (key !== liveKey) {
+      fillBubble(live, lasting.text, '', undefined, lasting.meta, lasting.icon);
+      live.querySelector<HTMLElement>('.badge')!.style.setProperty('--tint', lasting.tint);
+      scrollIfLong(live, (roomWas = textRoom()));
+      liveKey = key;
+    }
+  } else if (liveKey && !message) { liveKey = ''; if (zzz) say('zzz', undefined, true, 'sleep'); }   // the song stopped while he dozes
+  if (textRoom() !== roomWas) scrollIfLong(live, (roomWas = textRoom()));   // the mic dot came or went
+  const showLive = !tall && (message || zzz || !!lasting);
   island.classList.toggle('tall', tall);
   island.classList.toggle('live', showLive);
   island.classList.toggle('idle', !tall && !showLive);
   island.classList.toggle('attn', !!attn);
   island.classList.toggle('working', !workBox.hidden);
   cursorWanted();
-  document.body.classList.toggle('hint-on', islandHover && !tall && !showLive);
+  document.body.classList.toggle('hint-on', islandHover && !tall && !message);
   const panel = island.querySelector<HTMLElement>('.panel')!;
   // Right ear: the status line (badge 16 + gap 6 + text + padding 20); empty at rest.
   const tx = live.querySelector<HTMLElement>('.tx');
   const meta = live.querySelector<HTMLElement>('.meta');
-  const right = showLive ? Math.min(260, 42 + (tx?.scrollWidth ?? 0) + (meta ? meta.scrollWidth + 8 : 0)) : 0;
+  const right = showLive ? Math.min(EAR_MAX, 42 + micRoom() + (tx?.scrollWidth ?? 0) + (meta ? meta.scrollWidth + 8 : 0)) : 0;
   // With a notch the ears match, so it stays centred over the camera; without one the pill just hugs its content.
   const width = tall ? 420 : NOTCH ? NOTCH + 2 * Math.max(BAR, right) : BAR + Math.max(BAR / 2, right);
   island.style.setProperty('--w', `${width}px`);
@@ -246,7 +270,7 @@ let reducedOverride: boolean | null = null;        // lab toggle; null follows t
 
 // Clicking the question in the "needs you" card opens that terminal; clicking the bar opens the chat (below).
 const presence = new Presence(msgBox.querySelector<HTMLElement>('.text')!, island, card, sessionColor,
-  () => { if (!prefs.muted) chime('needs_attention'); }, () => !controls.enabled);
+  () => { if (!prefs.muted) chime('needs_attention'); }, () => !controls.enabled || params.has('lab'));   // the lab tests the tiles too
 
 // Desktop: the window is click-through except over the island (electron/preload.cjs).
 const desktop = (window as unknown as {
@@ -260,7 +284,7 @@ if (desktop) {
     const inside = (r: DOMRect) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     // The tiles row is 440px wide even with one tile: only the tiles themselves catch the pointer.
     const now = inside(island.getBoundingClientRect())
-      || (!card.hidden && [...card.children].some((t) => inside(t.getBoundingClientRect())));
+      || (!card.hidden && !card.classList.contains('leaving') && [...card.children].some((t) => inside(t.getBoundingClientRect())));
     if (now !== over) desktop.hover((over = now));
   };
   addEventListener('pointermove', (e) => check(e.clientX, e.clientY));
@@ -315,7 +339,7 @@ function cancelListening() {
   if (recording) { recording.cancelled = true; recording.stop(); }
 }
 /** Back to rest once the current state has had its minimum show; queued sooner, the controller drops it as stale. */
-const rest = (from: State) => window.setTimeout(() => { if (!forced && anim.current === from) play(anim.base); }, MIN_SHOW * 1000);
+const rest = (from: State) => window.setTimeout(() => { if (!forced && anim.current === from) play('idle'); }, MIN_SHOW * 1000);
 async function send(text: string, spoken = false) {
   spokenTurn = spoken && prefs.speak;   // tray › Speak replies ("speak" in config.json without the app)
   chatHeard.textContent = text;
@@ -326,6 +350,7 @@ async function send(text: string, spoken = false) {
   else if (!res?.ok) chatReply.textContent = "I can't reach my server.";
 }
 async function talkByVoice() {
+  presence.show();
   if (recording) return recording.stop();              // pressed again: that's all, send it now
   conversing = true;
   speaker.stop();                                      // talking over him interrupts him
@@ -364,12 +389,14 @@ let handsFree = false, handsRec: Recording | undefined, replied: (() => void) | 
 
 // Hold Fn anywhere: what you say is typed where your caret is (server/dictate.ts tidies it for that app).
 // The orange dot shows while it records.
-let dictation: Recording | undefined, dictatedAt = 0;
+let dictation: Recording | undefined, dictatedAt = 0, dictatingSince = 0;
 function dictate(what: 'start' | 'stop' | 'cancel') {
   if (what === 'start') {
     if (dictation) return;
+    presence.show();
     const rec: Recording = record((l) => micDot.style.setProperty('--level', l.toFixed(2)), true);
     dictation = rec;
+    dictatingSince = performance.now();
     micDot.hidden = false;
     rec.done.then(async (wav) => {
       if (wav && !rec.cancelled) await fetch('/dictate', { method: 'POST', body: wav }).catch(() => {});
@@ -417,12 +444,13 @@ async function listenLoop() {
 function setHandsFree(on: boolean) {
   handsFree = on;
   micDot.hidden = !on;
+  document.body.classList.toggle('hands-free', on);   // the hint says how to stop
   if (on) { cancelListening(); listenLoop(); }
   else if (handsRec) { handsRec.cancelled = true; handsRec.stop(); }
   fetch('/say', { method: 'POST', body: JSON.stringify({ text: on ? 'Listening' : 'Stopped listening', ms: 1500 }) }).catch(() => {});
 }
 micDot.addEventListener('click', (e) => { e.stopPropagation(); setHandsFree(false); });
-const talkKey = () => setHandsFree(!handsFree);
+const talkKey = () => { presence.show(); setHandsFree(!handsFree); };
 chatBox.querySelector('.mic')!.addEventListener('click', talkByVoice);
 // Back to the notch: folds the reply away now (hands-free keeps listening; its orange dot stays).
 chatBox.querySelector('.tuck')!.addEventListener('click', (e) => { e.stopPropagation(); cancelListening(); speaker.stop(); clearTimeout(chatTimer); closeChat(); });
@@ -492,7 +520,7 @@ function onReply(ev: BuddyEvent) {
       cursorLinger = Math.min(40_000, Math.max(5000, chatReply.textContent.length * 65));
     }
     replied?.();
-    rest('thinking');
+    rest('working');
     if (spokenTurn) {
       speaker.flush();
       // Your turn again: listen as soon as he's finished saying it.
@@ -509,7 +537,6 @@ function handle(ev: BuddyEvent) {
   if (ev.session === 'bob') return onReply(ev);   // his own chat, not a Claude Code session
   if (ev.work !== undefined) showWork(ev.work);
   if (ev.work !== undefined && !ev.state && !ev.bubble) return;   // a progress line only
-  if (ev.base) anim.setBase(ev.base, now);
   const ambient = ev.session === 'ambient';      // server/ambient.ts: not a Claude Code session
   if (ev.dictate) return dictate(ev.dictate);
   if (ev.mirror) cameraCheck();
@@ -562,7 +589,7 @@ function shell() {
 }
 
 const api = {
-  root, bones, poser, say, play, hold, handle, anim, time, prefs, shell, scene, camera, controls, face, openChat: () => { desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
+  root, bones, poser, say, play, hold, handle, presence, anim, time, prefs, shell, scene, camera, controls, face, openChat: () => { desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
   render: () => renderer.render(scene, camera),
   get forced() { return forced; },
   setListen: (on: boolean) => { listen = on; },
@@ -577,7 +604,7 @@ let lastFrame = 0, frames = 0, fpsSince = 0;
 renderer.setAnimationLoop(() => {
   const real = clock.getElapsedTime();
   // 60 fps cap (ProMotion screens would give 120); calm idle needs only 30. Hidden windows get no frames.
-  const calm = (anim.current === 'idle' || anim.current === 'sleep' || anim.current === 'sit') && anim.fade(time.now) === 1;
+  const calm = (anim.current === 'idle' || anim.current === 'sleep') && anim.fade(time.now) === 1;
   if (real - lastFrame < 1 / (calm ? 30 : 60) - 0.002) return;
   if (!time.paused) time.now += Math.min(real - lastFrame, 0.5) * time.speed; // cap: no jump after being hidden
   lastFrame = real;

@@ -4,8 +4,7 @@ import type { State } from '../server/events';
 const TUNES: Partial<Record<State, number[]>> = {
   needs_attention: [880, 1175],
   done: [660, 880, 1320],
-  error: [330, 247],
-  failed_turn: [392, 311, 247],
+  failed: [330, 247],
 };
 
 let ctx: AudioContext | undefined;
