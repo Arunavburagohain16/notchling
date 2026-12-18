@@ -58,6 +58,7 @@ export class Presence {
   private renderedAt = 0;
   private shown = false;
   private hideTimer = 0;
+  private onTile = false;   // the pointer is on a tile: they stay up
   private leaveTimer = 0;
   /** Off in the test lab while it keeps the tiles open. */
   private auto = true;
@@ -89,9 +90,15 @@ export class Presence {
         this.sessions.set(id, id === 'hands' ? { ...s, unseen: false } : s);
       }
     } catch { /* none saved */ }
-    // Hovering or clicking the island, or clicking a tile: the tiles show (again) for SHOW_FOR, wherever the pointer
-    // goes next. Not passing over the tiles: on the way to the menu bar that kept them up for good.
+    // Hovering or clicking the island, or a tile: the tiles show (again) for SHOW_FOR. A tile, not the row: the row
+    // is 440 px wide, and passing under the menu bar over its empty part kept them up for good.
+    // While the pointer rests on a tile they stay; the SHOW_FOR starts over when it leaves.
     for (const type of ['pointerenter', 'pointerdown']) hover.addEventListener(type, () => this.show());
+    const onTile = (t: EventTarget | null) => t instanceof Element && !!t.closest('#tiles .tile');
+    // On the document: tiles are re-made every second, so the one under the pointer never says it was left.
+    const track = (now: boolean) => { if (now !== this.onTile) { this.onTile = now; if (this.showing) this.show(); } };
+    document.addEventListener('pointerover', (e) => track(onTile(e.target)));
+    document.addEventListener('pointerleave', () => track(false));
     card.addEventListener('pointerdown', () => this.show());
   }
 
@@ -211,7 +218,7 @@ export class Presence {
   show() {
     clearTimeout(this.hideTimer);
     if (!this.showing) { this.showing = true; this.render(); }
-    this.hideTimer = window.setTimeout(() => { if (this.autoHide && this.showing) { this.showing = false; this.render(); } }, SHOW_FOR);
+    this.hideTimer = window.setTimeout(() => { if (this.autoHide && this.showing && !this.onTile) { this.showing = false; this.render(); } }, SHOW_FOR);
   }
   /** The × in a tile's corner (shown on hover): puts the tile away without opening it. */
   private closable<T extends HTMLElement>(tile: T, close: () => void): T {
