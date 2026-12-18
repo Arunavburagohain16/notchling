@@ -82,12 +82,23 @@
     #work .title { margin: 2px 0 0; font-size: 11px; font-weight: 400; }   /* design: what he's doing, then step · task */
     #island.working .face { box-shadow: 0 0 0 2px #0a84ff; border-radius: 50%; }
     /* Idle, pointer on the island: how to talk to him, just under it (session tiles move down to make room). */
-    #hint { position: fixed; top: calc(var(--below, var(--bar)) + 8px); left: 50%; transform: translateX(-50%); padding: 6px 12px;
-            border-radius: 10px; background: rgba(0, 0, 0, .72); color: rgba(255, 255, 255, .85); font-size: 12px; white-space: nowrap;
-            pointer-events: none; opacity: 0; transition: opacity .2s; }
-    #hint kbd { display: inline-block; min-width: 16px; padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, .14);
-                color: rgba(255, 255, 255, .8); font: 600 11px/16px inherit; text-align: center; }
-    body.hint-on #hint { opacity: 1; }
+    /* Same black card and hairline ring as the tiles; slides down out of the island. */
+    #hint { position: fixed; top: calc(var(--below, var(--bar)) + 8px); left: 50%; transform: translate(-50%, -6px); display: flex; align-items: center;
+            gap: 10px; padding: 6px 12px; border-radius: 12px; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.09);
+            color: var(--label2); font-size: 12px; white-space: nowrap; pointer-events: none; opacity: 0;
+            transition: opacity .2s, transform .35s var(--spring); }
+    #hint span { display: flex; align-items: center; gap: 3px; }
+    #hint svg { width: 13px; height: 13px; margin-right: 3px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    #hint .sep { width: 1px; height: 12px; background: rgba(255,255,255,.14); }
+    #hint kbd { min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 5px; background: #2c2c2e;
+                box-shadow: inset 0 -1px 0 rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.08); color: #fff;
+                font: 600 11px/18px -apple-system, system-ui, sans-serif; text-align: center; }
+    #hint kbd:last-of-type { margin-right: 3px; }
+    #hint .stop { display: none; color: #ff9f0a; }
+    #hint .stop i { width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: currentColor; animation: rec 1.4s ease-in-out infinite; }
+    @keyframes rec { 50% { opacity: .35; } }
+    body.hands-free #hint .talk { display: none; } body.hands-free #hint .stop { display: flex; }
+    body.hint-on #hint { opacity: 1; transform: translate(-50%, 0); }
     body.hint-on #tiles { top: calc(var(--below, var(--bar)) + 48px); }
     #work .text { flex: 1; min-width: 0; -webkit-line-clamp: 2; }
     #work .stop { flex: none; height: 30px; padding: 0 14px; border: 0; border-radius: 15px; cursor: pointer; font: 600 13px/1 inherit;
@@ -194,7 +205,12 @@
       </div>
     </div>
   </div>
-  <div id="hint">Click to talk · <kbd>⇧⌘Space</kbd> to speak</div>
+  <div id="hint">
+    <span><svg viewBox="0 0 16 16"><path d="M8 2a2 2 0 0 1 2 2v4a2 2 0 0 1-4 0V4a2 2 0 0 1 2-2zM4.5 7.5a3.5 3.5 0 0 0 7 0M8 11v3"/></svg>Click to talk or type</span>
+    <span class="sep"></span>
+    <span class="talk"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> hands-free</span>
+    <span class="stop"><i></i>Listening · <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> to stop</span>
+  </div>
   <pre id="rig" hidden></pre>
   <pre id="debug" hidden>debug: waiting for the first second…</pre>
   <script type="module" src="/web/main.ts"></script>

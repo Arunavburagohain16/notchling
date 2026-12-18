@@ -417,6 +417,7 @@ async function listenLoop() {
 function setHandsFree(on: boolean) {
   handsFree = on;
   micDot.hidden = !on;
+  document.body.classList.toggle('hands-free', on);   // the hint says how to stop
   if (on) { cancelListening(); listenLoop(); }
   else if (handsRec) { handsRec.cancelled = true; handsRec.stop(); }
   fetch('/say', { method: 'POST', body: JSON.stringify({ text: on ? 'Listening' : 'Stopped listening', ms: 1500 }) }).catch(() => {});
