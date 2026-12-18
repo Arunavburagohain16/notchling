@@ -77,6 +77,14 @@ describe('tiles from Bash results', () => {
     expect(ev?.badge).toEqual({ kind: 'pr', text: 'PR #42 ready', url: 'https://github.com/acme/api/pull/42' });
     expect(ev?.state).toBeUndefined();   // a tile only: the island stays quiet
   });
+  it('spots a merged PR, by number, URL or the branch', () => {
+    const merged = (cmd: string) => mapHook({ hook_event_name: 'PostToolUse', ...bash(cmd) })?.merged;
+    expect(merged('gh pr merge 19 --merge')).toBe(19);
+    expect(merged('gh pr merge --squash 7 && gh pr view 7')).toBe(7);
+    expect(merged('gh pr merge https://github.com/acme/api/pull/42 --merge')).toBe(42);
+    expect(merged('gh pr merge --merge')).toBe(true);
+    expect(merged('gh pr view 19')).toBeUndefined();
+  });
   it('marks failing tests, and clears them when they pass', () => {
     expect(mapHook({ hook_event_name: 'PostToolUseFailure', ...bash('npm test') })?.badge).toEqual({ kind: 'fail', text: 'Tests failed' });
     expect(mapHook({ hook_event_name: 'PostToolUseFailure', ...bash('ls nope') })?.badge).toBeUndefined();

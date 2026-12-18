@@ -104,6 +104,12 @@ export class Presence {
 
   note(ev: BuddyEvent) {
     const now = clock(), id = ev.session ?? '';
+    if (ev.merged !== undefined) {   // a PR got merged, from whichever session: its "PR #N ready" tile goes back to the session's state
+      for (const s of this.sessions.values()) {
+        if (s.badge?.kind !== 'pr') continue;   // ponytail: by number alone, so another repo's PR with that number clears too; rare and only a tile
+        if (ev.merged === true ? s.project === ev.project : s.badge.url?.endsWith(`/pull/${ev.merged}`)) s.badge = undefined;
+      }
+    }
     if (ev.badge !== undefined) {   // a PR opened or a test run, from the PostToolUse hooks (server/events.ts)
       const s = this.sessions.get(id) ?? { activity: '', since: now, last: now };
       s.project = ev.project ?? s.project;

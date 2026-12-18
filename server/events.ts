@@ -18,6 +18,7 @@ export interface BuddyEvent {
   ended?: true;               // with failed: the turn (or hands task) is over, not just one tool that failed
   setup?: { accessibility: boolean; screen: boolean };   // hands.ts: the permissions checklist, ticking as you allow them
   badge?: { kind: 'pr' | 'fail' | 'build'; text: string; url?: string } | null;   // a session's PR, failing tests or build; null clears
+  merged?: number | true;     // gh pr merge ran: that PR's "ready" tile is done (true: no number given, the project's PR)
   card?: Card;                // a tile that isn't a Claude Code session: a meeting, the focus timer (ambient.ts)
   uncard?: string;            // that tile's id: gone
   mirror?: boolean;          // before a meeting: the page shows your camera for a few seconds
@@ -116,6 +117,9 @@ function bashResult(p: HookPayload, session?: string): BuddyEvent | null {
   const out = typeof p.tool_response === 'string' ? p.tool_response : JSON.stringify(p.tool_response ?? '');
   const pr = /\bgh\s+pr\s+create\b/.test(cmd) ? PR_URL.exec(out) : null;
   if (pr) return { session, badge: { kind: 'pr', text: `PR #${pr[1]} ready`, url: pr[0] } };
+  // Merged from any session ("gh pr merge 19 --merge", "gh pr merge --squash https://…/pull/19", or the branch's own PR).
+  const merge = /\bgh\s+pr\s+merge\b([^;&|]*)/.exec(cmd);
+  if (merge) { const n = /(?:\/pull\/|\s)(\d+)\b/.exec(merge[1]); return { session, merged: n ? Number(n[1]) : true }; }
   if (isTest(cmd) || buildKind(cmd)) return { session, badge: null };   // passed: clears a "Tests failed" or "Build failed" tile
   return null;
 }
