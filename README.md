@@ -93,7 +93,6 @@ page        shown in a transparent, always-on-top Electron window (or any browse
 | `PermissionRequest`, `Notification` | hops and waves until you answer | need you! |
 | `Stop` | two happy hops, arms up | done ✓ |
 | `StopFailure` | deflates | hit an error |
-| `SubagentStart` / `SubagentStop` | adds / removes a mini clone (max 3 visible) | |
 | 5 min with no events | plops down and dozes | zzz |
 | tray **Dance!**, `npm run fire -- dance` | a bouncy dance | dance break! |
 
