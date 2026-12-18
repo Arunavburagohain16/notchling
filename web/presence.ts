@@ -231,9 +231,14 @@ export class Presence {
         : this.tile(c.kind, i, ICON[c.kind], c.kind === 'update' ? `${c.title} is out` : c.title, status, '', tip);
     tile.onclick = () => {
       if ((c.kind === 'meeting' || c.kind === 'update') && c.url) fetch('/focus', { method: 'POST', body: JSON.stringify({ url: c.url }) }).catch(() => {});
-      if (c.kind === 'music') {   // flip now; the server's read of the player follows and corrects it
+      if (c.kind === 'music') {   // flip now, then show what the player really did (a failed pause flips back)
+        const cmd = c.playing ? 'pause' : 'play', was = c.playing;
         c.playing = !c.playing;
-        fetch('/music', { method: 'POST', body: JSON.stringify({ cmd: 'playpause' }) }).catch(() => {});
+        fetch('/music', { method: 'POST', body: JSON.stringify({ cmd }) })
+          .then((r) => r.json() as Promise<{ track: { playing: boolean } | null }>)
+          .then(({ track }) => { if (track) c.playing = track.playing; else this.cards.delete(c.id); })
+          .catch(() => { c.playing = was; })
+          .finally(() => this.render());
       }
       if (c.kind === 'focus' && !c.at) this.cards.delete(c.id);   // "Held back" read: gone
       this.render();
