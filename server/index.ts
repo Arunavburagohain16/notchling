@@ -9,7 +9,8 @@ import { mapHook, RELEASE_URL, updateCard, type BuddyEvent, type Card } from './
 import { callLink, startAmbient } from './ambient.ts';
 import { stayAwake, Work } from './awake.ts';
 import { chat, describeNow, isBusy, type Activity } from './brain.ts';
-import { act, answer, HandsError, holdCursor, instant, openSetup, runTask, sayAtCursor, stop, taskApp, watchFn } from './hands.ts';
+import { macCommand, runMac } from './mac.ts';
+import { act, answer, ask, HandsError, holdCursor, instant, openSetup, runTask, sayAtCursor, stop, taskApp, watchFn } from './hands.ts';
 import { tidy } from './dictate.ts';
 import { cloneReady, speakClone, startCloneVoice, transcribe, VoiceError } from './voice.ts';
 import { kokoroReady, speakKokoro, startKokoro } from './kokoro.ts';
@@ -64,6 +65,14 @@ function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
     if (isBusy()) return res.writeHead(409).end();
     res.writeHead(202, { 'Content-Type': 'application/json' }).end('{}');
     broadcast({ session: 'bob', state: 'thinking', reply: { text: '' } });
+    // "lock the screen", "kill port 3000", "next song": done here, no model.
+    const mac = macCommand(text);
+    if (mac) {
+      runMac(mac, { ask: (q) => ask(q, broadcast, new AbortController().signal), music: ambient.music })
+        .catch(() => "That didn't work. macOS may need to allow Bob first.")
+        .then((t) => { broadcast({ session: 'bob', reply: { text: t } }); broadcast({ session: 'bob', reply: { done: true } }); });
+      return;
+    }
     // "open Safari", "scroll down", "next tab": straight to his hands, no model at all.
     if (instant(text)) {
       const reply = (t: string) => {

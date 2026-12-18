@@ -57,3 +57,22 @@ describe('keep awake', () => {
     expect(w.busy(QUIET_AFTER + 1)).toBe(false);
   });
 });
+
+import { listeners, macCommand } from '../server/mac';
+describe('quick mac commands', () => {
+  it('understands plain requests and leaves the rest to the model', () => {
+    expect(macCommand('Lock the screen')).toEqual({ cmd: 'lock' });
+    expect(macCommand('Hey Bob, turn on dark mode please')).toEqual({ cmd: 'dark' });
+    expect(macCommand("What's on port 3000?")).toEqual({ cmd: 'port', port: 3000 });
+    expect(macCommand('kill port 5173')).toEqual({ cmd: 'kill_port', port: 5173 });
+    expect(macCommand('next song')).toEqual({ cmd: 'music', arg: 'next' });
+    expect(macCommand('empty the trash')).toEqual({ cmd: 'empty_trash' });
+    expect(macCommand('port 99999')).toBeUndefined();
+    expect(macCommand('kill port 99999')).toBeUndefined();
+    expect(macCommand('lock the screen and open mail')).toBeUndefined();
+  });
+  it('reads who is listening on a port', () => {
+    expect(listeners('p123\ncnode\nLsourav\np9\ncpostgres\nL_postgres\n')).toEqual([
+      { pid: 123, name: 'node', user: 'sourav' }, { pid: 9, name: 'postgres', user: '_postgres' }]);
+  });
+});
