@@ -76,3 +76,21 @@ describe('quick mac commands', () => {
       { pid: 123, name: 'node', user: 'sourav' }, { pid: 9, name: 'postgres', user: '_postgres' }]);
   });
 });
+
+import { cwds, findAgents } from '../server/agents';
+describe('other agents', () => {
+  it('finds CLI agents but not apps or lookalikes', () => {
+    const ps = [
+      '  101  12.5 /opt/homebrew/bin/codex --model gpt-5',
+      '  102   0.0 node /usr/local/bin/opencode',
+      '  103   0.1 /Users/me/.local/bin/cursor-agent',
+      '  104   3.0 /Applications/Codex.app/Contents/MacOS/Codex',
+      '  105   0.0 vim codex-notes.md',
+      '  106   0.0 copilot',
+    ].join('\n');
+    expect(findAgents(ps).map((a) => [a.agent, a.pid])).toEqual([['Codex', 101], ['OpenCode', 102], ['Cursor', 103], ['Copilot', 106]]);
+  });
+  it('reads working folders', () => {
+    expect(cwds('p101\nfcwd\nn/Users/me/app\np103\nfcwd\nn/Users/me/site\n')).toEqual(new Map([[101, '/Users/me/app'], [103, '/Users/me/site']]));
+  });
+});

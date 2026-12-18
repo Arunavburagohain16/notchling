@@ -8,6 +8,7 @@ import { createServer as createVite } from 'vite';
 import { mapHook, RELEASE_URL, updateCard, type BuddyEvent, type Card } from './events.ts';
 import { callLink, startAmbient } from './ambient.ts';
 import { stayAwake, Work } from './awake.ts';
+import { watchAgents } from './agents.ts';
 import { chat, describeNow, isBusy, type Activity } from './brain.ts';
 import { macCommand, runMac } from './mac.ts';
 import { act, answer, ask, HandsError, holdCursor, instant, openSetup, runTask, sayAtCursor, stop, taskApp, watchFn } from './hands.ts';
@@ -427,6 +428,7 @@ let ambient: ReturnType<typeof startAmbient> = { focus: () => {}, base: () => 'i
 server.listen(PORT, HOST, () => {
   ambient = startAmbient(broadcast);   // only once we own the port: a second server would double every reminder
   startCloneVoice();                   // same: one copy of the voice model in memory
+  watchAgents(broadcast);              // Codex, Cursor, OpenCode, Copilot: no hooks, so a process scan
   console.log(`[bob] http://${HOST}:${PORT}`);
   if (APP) openApp();
 });
