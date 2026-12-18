@@ -273,7 +273,53 @@ async function open(target: string) {
   if (/^(https?|mailto):/i.test(t)) return run('open', [t]);
   if (/^www\./i.test(t)) return run('open', [`https://${t}`]);
   if (/^~?\//.test(t) || FOLDERS.test(t)) return run('open', [FOLDERS.test(t) ? path.join(os.homedir(), t[0].toUpperCase() + t.slice(1).toLowerCase()) : t.replace(/^~/, os.homedir())]);
-  return run('open', ['-a', t]).catch(() => { throw new HandsError(`I couldn't find an app called ${t}.`); });
+  const app = pickApp(t, installedApps());
+  return run('open', ['-a', app ?? t]).catch(() => { throw new HandsError(`I couldn't find an app called ${t}.`); });
+}
+
+/** Every app on this Mac, read fresh each time (a new install counts at once): name -> path of the .app. */
+function installedApps(): Map<string, string> {
+  const apps = new Map<string, string>();
+  const scan = (dir: string, depth: number) => {
+    let list: fs.Dirent[] = [];
+    try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of list) {
+      const full = path.join(dir, e.name);
+      if (e.name.endsWith('.app')) { if (!apps.has(e.name.slice(0, -4))) apps.set(e.name.slice(0, -4), full); }
+      else if (depth > 0 && e.isDirectory() && !e.name.startsWith('.')) scan(full, depth - 1);   // Utilities, Setapp, Adobe folders
+    }
+  };
+  for (const dir of ['/Applications', path.join(os.homedir(), 'Applications'), '/System/Applications', '/System/Library/CoreServices/Applications']) scan(dir, 2);
+  return apps;
+}
+
+// What people say -> how the app is named. Only names no rule below can reach.
+const SAID: Record<string, string> = { vscode: 'visualstudiocode', settings: 'systemsettings', preferences: 'systemsettings', iterm: 'iterm2' };
+
+/** The installed app someone meant: "chrome" is Google Chrome, "vs code" Visual Studio Code, "notions" Notion.
+ *  Returns the .app path, or undefined when nothing is close enough. */
+export function pickApp(said: string, apps: Map<string, string>): string | undefined {
+  const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const want = SAID[flat(said)] ?? flat(said);
+  if (!want) return;
+  const all = [...apps].map(([name, p]) => ({ name: flat(name), words: name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), p }));
+  const first = (ok: (a: (typeof all)[0]) => boolean) =>
+    all.filter(ok).sort((a, b) => a.name.length - b.name.length)[0]?.p;   // shortest wins: "chrome" -> Google Chrome, not Chrome Remote Desktop
+  return first((a) => a.name === want)
+    ?? first((a) => a.name.startsWith(want) || a.words.join('').endsWith(want) && a.words.some((w) => want.startsWith(w)))
+    ?? first((a) => a.words.some((w) => w === want))
+    ?? (want.length >= 5 ? first((a) => edits(a.name, want) <= (want.length >= 8 ? 2 : 1)) : undefined);
+}
+
+/** Letters to change, add or drop to turn one word into the other (how far a misheard name is). */
+function edits(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
 }
 
 // ---- the task loop: a fresh request each step (task, short history, elements, one screenshot) ----
