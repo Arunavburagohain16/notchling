@@ -26,7 +26,8 @@ const ICON = {
   meeting: 'M2.5 4h11v9.5h-11zM2.5 7h11M5.5 2v3M10.5 2v3',
   focus: 'M12.5 10A5.5 5.5 0 0 1 6 3.5a5.5 5.5 0 1 0 6.5 6.5z',
   update: 'M8 2v8.5M4.5 7L8 10.5 11.5 7M3 13.5h10',
-  music: 'M6 12V3.5l7-1.5V10.5M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 10.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+  playing: 'M5 2.5l8 5.5-8 5.5z',
+  paused: 'M5.5 3v10M10.5 3v10',
 };
 const SVG = 'http://www.w3.org/2000/svg';
 function icon(d: string) {
@@ -219,16 +220,21 @@ export class Presence {
   private cardTile(c: Card, ms: number, i: number) {
     const left = Math.round(((c.at ?? ms) - ms) / 60_000), held = c.held ?? [];
     const status = c.kind === 'update' ? 'Download'
-      : c.kind === 'music' ? (c.playing ? c.note || 'Playing' : `${c.note ? `${c.note} · ` : ''}Paused`)
+      : c.kind === 'music' ? `${c.playing ? 'Playing' : 'Paused'}${c.note ? ` · ${c.note}` : ''}`
       : c.kind === 'meeting' ? (left > 0 ? `In ${left} min` : 'Now')
       : c.at ? held.length ? `${Math.max(0, left)}m · ${held.length} held` : `${Math.max(0, left)}m left` : `${held.length} while focusing`;
     const tip = c.kind === 'music' ? `${c.url} · click to ${c.playing ? 'pause' : 'play'}` : c.kind === 'update' ? (c.note ?? 'A new version of Bob') : c.kind === 'meeting' ? (c.url ? 'Click to join' : 'No call link') : held.join('\n');
     const tile = c.kind === 'update' && c.note   // the news first: "Bob v0.0.3" above "Watches Codex and Cursor too"
       ? this.tile(c.kind, i, ICON.update, c.note, status, c.title, tip)
-      : this.tile(c.kind, i, ICON[c.kind], c.kind === 'update' ? `${c.title} is out` : c.title, status, '', tip);
+      : c.kind === 'music'   // the icon is the state: ▶ while playing, ❚❚ while paused
+        ? this.tile(c.playing ? 'music' : 'music paused', i, c.playing ? ICON.playing : ICON.paused, c.title, status, '', tip)
+        : this.tile(c.kind, i, ICON[c.kind], c.kind === 'update' ? `${c.title} is out` : c.title, status, '', tip);
     tile.onclick = () => {
       if ((c.kind === 'meeting' || c.kind === 'update') && c.url) fetch('/focus', { method: 'POST', body: JSON.stringify({ url: c.url }) }).catch(() => {});
-      if (c.kind === 'music') fetch('/music', { method: 'POST', body: JSON.stringify({ cmd: 'playpause' }) }).catch(() => {});
+      if (c.kind === 'music') {   // flip now; the server's read of the player follows and corrects it
+        c.playing = !c.playing;
+        fetch('/music', { method: 'POST', body: JSON.stringify({ cmd: 'playpause' }) }).catch(() => {});
+      }
       if (c.kind === 'focus' && !c.at) this.cards.delete(c.id);   // "Held back" read: gone
       this.render();
     };
