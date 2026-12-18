@@ -49,6 +49,7 @@ function icon(d: string) {
 export class Presence {
   private readonly sessions = new Map<string, Session>();
   private readonly cards = new Map<string, Card>();   // meetings and the focus timer
+  private readonly dismissed = new Set<string>();     // cards whose tile you closed with ×; the ear still shows them
   private waiting?: string;          // session waiting for you
   private latest?: string;
   private remindAt = 0;
@@ -59,7 +60,9 @@ export class Presence {
   private hideTimer = 0;
   private leaveTimer = 0;
   /** Off in the test lab while it keeps the tiles open. */
-  autoHide = true;
+  private auto = true;
+  get autoHide() { return this.auto; }
+  set autoHide(on: boolean) { this.auto = on; if (on && this.showing) this.show(); }   // the 5 s start over, so they do go
   /** Tray › Show Claude Code sessions. Off: only his own hands' tile and questions show. */
   sessionsOn = true;
 
@@ -78,7 +81,14 @@ export class Presence {
       if (down && Math.hypot(e.screenX - down.x, e.screenY - down.y) < 5 && this.active()) this.open();
       down = undefined;
     });
-    try { for (const [id, s] of JSON.parse(localStorage.getItem(SAVED) ?? '[]')) this.sessions.set(id, id === 'hands' ? { ...s, unseen: false } : s); } catch { /* none saved */ }
+    // Saved before the seven states: failed_turn/error are 'failed', the old kinds of work are 'working'.
+    const OLD: Record<string, string> = { failed_turn: 'failed', error: 'failed', reading: 'working', typing: 'working', running: 'working', thinking: 'working' };
+    try {
+      for (const [id, s] of JSON.parse(localStorage.getItem(SAVED) ?? '[]') as [string, Session][]) {
+        if (s.state && OLD[s.state]) s.state = OLD[s.state];
+        this.sessions.set(id, id === 'hands' ? { ...s, unseen: false } : s);
+      }
+    } catch { /* none saved */ }
     // Hovering or clicking the island, or clicking a tile: the tiles show (again) for SHOW_FOR, wherever the pointer
     // goes next. Not passing over the tiles: on the way to the menu bar that kept them up for good.
     for (const type of ['pointerenter', 'pointerdown']) hover.addEventListener(type, () => this.show());
@@ -124,8 +134,8 @@ export class Presence {
 
   /** A meeting or the focus timer (server/ambient.ts): a tile of its own, not a session. */
   setCard(ev: BuddyEvent) {
-    if (ev.card) this.cards.set(ev.card.id, ev.card);
-    if (ev.uncard) this.cards.delete(ev.uncard);
+    if (ev.card) { this.cards.set(ev.card.id, ev.card); this.dismissed.delete(ev.card.id); }   // news about it: its tile is back
+    if (ev.uncard) { this.cards.delete(ev.uncard); this.dismissed.delete(ev.uncard); }
     this.render();
   }
 
@@ -133,8 +143,9 @@ export class Presence {
   status(): { text: string; meta?: string; icon: 'clock' | 'timer' | 'note'; tint: string } | undefined {
     const ms = clock() * 1000, mins = (at = ms) => Math.max(0, Math.round((at - ms) / 60_000));
     const c = (kind: Card['kind']) => [...this.cards.values()].find((x) => x.kind === kind);
-    const meeting = c('meeting'), focus = c('focus'), music = c('music');
-    if (meeting?.at && ms < meeting.at + 10 * 60_000) return { text: meeting.title, meta: mins(meeting.at) ? `in ${mins(meeting.at)}m` : 'now', icon: 'clock', tint: '#ff9f0a' };
+    const focus = c('focus'), music = c('music');
+    const meeting = [...this.cards.values()].filter((x) => x.kind === 'meeting' && x.at && ms < x.at + 10 * 60_000).sort((a, b) => a.at! - b.at!)[0];
+    if (meeting?.at) return { text: meeting.title, meta: mins(meeting.at) ? `in ${mins(meeting.at)}m` : 'now', icon: 'clock', tint: '#ff9f0a' };
     if (focus?.at) return { text: focus.title, meta: `${mins(focus.at)}m left`, icon: 'timer', tint: '#bf5af2' };
     if (music?.playing) return { text: music.note ? `${music.title} — ${music.note}` : music.title, icon: 'note', tint: '#ff375f' };
   }
@@ -166,7 +177,8 @@ export class Presence {
       now - s.last < (s.unseen ? UNSEEN_FOR : s.state === 'done' || s.state === 'failed' ? DONE_FOR : QUIET_FOR));
     const ms = now * 1000, MIN = 60_000;
     // A meeting counts from 5 min before until 10 min after it starts; then it's gone.
-    const cards = [...this.cards.values()].filter((c) => c.kind !== 'meeting' || ms < (c.at ?? 0) + 10 * MIN);
+    for (const c of this.cards.values()) if (c.kind === 'meeting' && ms >= (c.at ?? 0) + 10 * MIN) { this.cards.delete(c.id); this.dismissed.delete(c.id); }
+    const cards = [...this.cards.values()].filter((c) => !this.dismissed.has(c.id));
     // Needs you → a meeting about to start → failed → PR ready → working → coming up → done; newest first within each.
     const rank = ([id, s]: [string, Session]) => id === this.waiting ? 0 : s.badge && s.badge.kind !== 'pr' ? 1 : s.badge?.kind === 'pr' ? 2
       : s.state === 'done' || s.state === 'idle' || s.state === 'failed' ? 5 : 3;
@@ -290,6 +302,6 @@ export class Presence {
       if (c.kind === 'focus' && !c.at) this.cards.delete(c.id);   // "Held back" read: gone
       this.render();
     };
-    return this.closable(tile, () => this.cards.delete(c.id));   // the song's tile comes back when the song or play/pause changes
+    return this.closable(tile, () => this.dismissed.add(c.id));   // the song's tile comes back when the song or play/pause changes
   }
 }

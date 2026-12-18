@@ -123,6 +123,10 @@ island.classList.toggle('floating', !NOTCH);
 let liveUntil = 0, zzz = false, liveKey = '';   // liveKey: the lasting line on show ('' = a message)
 // The right ear's widest: what the window (electron/main.mjs, 460 px) leaves beside the notch, or the left ear without one.
 const EAR_MAX = Math.min(260, NOTCH ? (innerWidth - NOTCH) / 2 : innerWidth - BAR - 12);
+// Room for the text: the ear less padding, badge and gap (42) and the mic dot with its margin (21) when it shows.
+const micRoom = () => (island.querySelector<HTMLElement>('.micdot')!.hidden ? 0 : 21);
+const textRoom = () => EAR_MAX - 42 - micRoom();
+let roomWas = 0;
 const sessionColor = (id = '') => {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -134,7 +138,7 @@ let liveAtCursor = false;
 function say(text: string, session?: string, sticky = false, state?: State, meta?: string, icon?: BuddyEvent['icon']) {
   zzz = state === 'sleep';
   fillBubble(live, text, sessionColor(session), state, meta, icon);
-  scrollIfLong(live, EAR_MAX - 42);
+  scrollIfLong(live, (roomWas = textRoom()));
   liveKey = '';
   if (state) island.dataset.state = state;
   liveUntil = sticky ? Infinity : performance.now() + 4000;
@@ -206,10 +210,11 @@ function layout() {
     if (key !== liveKey) {
       fillBubble(live, lasting.text, '', undefined, lasting.meta, lasting.icon);
       live.querySelector<HTMLElement>('.badge')!.style.setProperty('--tint', lasting.tint);
-      scrollIfLong(live, EAR_MAX - 42);
+      scrollIfLong(live, (roomWas = textRoom()));
       liveKey = key;
     }
   } else if (liveKey && !message) { liveKey = ''; if (zzz) say('zzz', undefined, true, 'sleep'); }   // the song stopped while he dozes
+  if (textRoom() !== roomWas) scrollIfLong(live, (roomWas = textRoom()));   // the mic dot came or went
   const showLive = !tall && (message || zzz || !!lasting);
   island.classList.toggle('tall', tall);
   island.classList.toggle('live', showLive);
@@ -222,7 +227,7 @@ function layout() {
   // Right ear: the status line (badge 16 + gap 6 + text + padding 20); empty at rest.
   const tx = live.querySelector<HTMLElement>('.tx');
   const meta = live.querySelector<HTMLElement>('.meta');
-  const right = showLive ? Math.min(EAR_MAX, 42 + (tx?.scrollWidth ?? 0) + (meta ? meta.scrollWidth + 8 : 0)) : 0;
+  const right = showLive ? Math.min(EAR_MAX, 42 + micRoom() + (tx?.scrollWidth ?? 0) + (meta ? meta.scrollWidth + 8 : 0)) : 0;
   // With a notch the ears match, so it stays centred over the camera; without one the pill just hugs its content.
   const width = tall ? 420 : NOTCH ? NOTCH + 2 * Math.max(BAR, right) : BAR + Math.max(BAR / 2, right);
   island.style.setProperty('--w', `${width}px`);
@@ -279,7 +284,7 @@ if (desktop) {
     const inside = (r: DOMRect) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     // The tiles row is 440px wide even with one tile: only the tiles themselves catch the pointer.
     const now = inside(island.getBoundingClientRect())
-      || (!card.hidden && [...card.children].some((t) => inside(t.getBoundingClientRect())));
+      || (!card.hidden && !card.classList.contains('leaving') && [...card.children].some((t) => inside(t.getBoundingClientRect())));
     if (now !== over) desktop.hover((over = now));
   };
   addEventListener('pointermove', (e) => check(e.clientX, e.clientY));
