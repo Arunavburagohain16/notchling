@@ -561,7 +561,7 @@ function shell() {
 }
 
 const api = {
-  root, bones, poser, say, play, hold, handle, anim, time, prefs, shell, scene, camera, controls, face, openChat: () => { desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
+  root, bones, poser, say, play, hold, handle, presence, anim, time, prefs, shell, scene, camera, controls, face, openChat: () => { desktop?.focus(); openChat(true); }, talkByVoice, talkKey, setHandsFree, get handsFree() { return handsFree; },
   render: () => renderer.render(scene, camera),
   get forced() { return forced; },
   setListen: (on: boolean) => { listen = on; },

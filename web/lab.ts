@@ -59,6 +59,9 @@ body.lab { background: #1c1c1e; color: #fff; }
   font: 600 12.5px/1 inherit; font-family: inherit; color: #fff; background: var(--fill); }
 #lab button:hover { background: rgba(118,118,128,.36); } #lab button:active { filter: brightness(.85); }
 #lab button.on { background: #0a84ff; }
+#lab .rows button.on small { color: rgba(255,255,255,.75); }
+/* The island and its tiles centre over Bob, not over the whole page. */
+body.lab #island, body.lab #hint, body.lab #tiles, body.lab #mirror { left: calc((100% - 340px) / 2); }
 #lab button:focus-visible, #lab input:focus-visible, #lab summary:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
 #lab .rows { display: flex; flex-direction: column; gap: 6px; }
 #lab .rows button { height: auto; padding: 8px 12px; border-radius: 12px; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
@@ -108,12 +111,15 @@ export function lab(m: Bob) {
   let pinned = true;
   const pin = () => { if (pinned) document.getElementById('island')!.dispatchEvent(new PointerEvent('pointerenter')); };
   let timers: number[] = [];
+  let active: HTMLElement | undefined;   // the row that's playing, lit until it's done
+  const light = (b?: HTMLElement) => { active?.classList.remove('on'); active = b; b?.classList.add('on'); };
   /** Runs steps one after another: [delay before it (ms), what to do]. A new run stops the last one. */
   const run = (steps: [number, () => void][]) => {
     timers.forEach(clearTimeout);
     m.hold(null);
     let at = 0;
     timers = steps.map(([delay, f]) => window.setTimeout(() => { f(); pin(); }, (at += delay) / m.time.speed));
+    timers.push(window.setTimeout(() => light(), (at + 600) / m.time.speed));
   };
   const hooks = (steps: [number, Hook][], session = 'lab', cwd = PROJECT) => run(steps.map(([d, h]) => [d, () => fire(h, session, cwd)]));
   const send = (ev: BuddyEvent) => () => m.handle(ev);
@@ -164,10 +170,37 @@ export function lab(m: Bob) {
   };
 
   // A feature: a heading, then one row per thing it does.
-  const feature = (title: string, rows: [label: string, note: string, go: () => void][], hint?: string) =>
+  const rows = new Map<string, () => void>();   // every row by its label, for the tour
+  const feature = (title: string, list: [label: string, note: string, go: () => void][], hint?: string) =>
     panel.appendChild(el('div', { className: 'card' }, el('h2', { textContent: title }),
-      el('div', { className: 'rows' }, ...rows.map(([label, note, go]) => el('button', { onclick: go }, label, el('small', { textContent: note })))),
+      el('div', { className: 'rows' }, ...list.map(([label, note, go]) => {
+        const b = el('button', {}, label, el('small', { textContent: note }));
+        const play = () => { stopTour(); light(b); go(); };
+        b.onclick = play;
+        rows.set(label, () => { light(b); b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); go(); });
+        return b;
+      })),
       ...(hint ? [el('div', { className: 'hint', textContent: hint })] : [])));
+
+  // The tour: the notch's features one after another, hands off. [row, how long it gets (ms)].
+  const TOUR: [string, number][] = [['Three at once', 3500], ['Tests fail', 5000], ['Opens a pull request', 4000], ['Does a task', 8000],
+    ['He answers', 4000], ['A song plays', 2500], ['In 3 minutes', 3500], ['Focus on', 3000], ['Water break', 2500],
+    ['An update is out', 2500], ['Dance!', 8500]];
+  let tourTimers: number[] = [];
+  const tourButton = button('Take the tour', () => (tourTimers.length ? stopTour() : startTour()));
+  const stopTour = () => { tourTimers.forEach(clearTimeout); tourTimers = []; tourButton.textContent = 'Take the tour'; tourButton.classList.remove('on'); };
+  const startTour = () => {
+    reset();
+    let at = 0;
+    tourTimers = TOUR.map(([label, ms]) => { const t = window.setTimeout(() => rows.get(label)!(), at); at += ms; return t; });
+    tourTimers.push(window.setTimeout(stopTour, at));
+    tourButton.textContent = 'Stop the tour'; tourButton.classList.add('on');
+  };
+  /** A clean island: no sessions, tiles, question or running scenario. */
+  const reset = () => { timers.forEach(clearTimeout); light(); m.presence.clear(); m.hold(null); m.play('idle'); };
+  reset();   // last time's lab sessions are saved in this browser; start without them
+  panel.appendChild(el('div', { className: 'card' }, el('div', { className: 'chips' }, tourButton,
+    button('Reset', () => { stopTour(); reset(); }))));
   const once = (f: () => void) => () => run([[0, f]]);
   const ask = (text: string, extra: Partial<BuddyEvent> = {}) => once(send({ session: 'hands', state: 'needs_attention', bubble: text, ...extra }));
 
@@ -245,10 +278,6 @@ export function lab(m: Bob) {
     ['An update is out', 'a tile that downloads it', once(tile('update'))],
     ['Dance!', 'tray › Make Bob dance', () => hooks([[0, 'dance']])],
   ]);
-
-  panel.appendChild(el('div', { className: 'card' }, el('div', { className: 'chips' },
-    button('Clear tiles', () => { timers.forEach(clearTimeout); for (const id of ['lab-meeting', 'lab-focus', 'music', 'lab-update']) m.handle({ session: 'ambient', uncard: id }); }),
-    button('Calm Bob', () => { timers.forEach(clearTimeout); m.hold(null); m.play('idle'); }))));
 
   // Rarely needed: everything else, folded away.
   const more = panel.appendChild(el('details', { className: 'card' }, el('summary', { textContent: 'More' })));

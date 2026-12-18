@@ -107,7 +107,10 @@
     #tiles .tile { width: 104px; box-sizing: border-box; padding: 10px 12px 11px; border: 0; border-radius: 18px; cursor: pointer;
               display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; align-self: flex-start; text-align: left; font-family: inherit;
               color: #fff; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.09);
-              animation: pop .42s var(--spring) backwards; animation-delay: calc(var(--i) * 40ms); }
+              animation: pop .42s var(--spring) backwards; animation-delay: calc(var(--i) * 40ms); position: relative; }
+    #tiles .tile .x { position: absolute; top: 5px; right: 5px; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center;
+              justify-content: center; font-size: 13px; line-height: 1; color: var(--label2); background: #2c2c2e; opacity: 0; transition: opacity .15s; }
+    #tiles .tile:hover .x { opacity: 1; } #tiles .tile .x:hover { color: #fff; background: #48484a; }
     @keyframes pop { from { opacity: 0; transform: translateY(-10px) scale(.92); } }
     #tiles .tile:hover { background: #1c1c1e; }
     #tiles .tile .head { display: flex; align-items: center; gap: 5px; min-width: 0; }

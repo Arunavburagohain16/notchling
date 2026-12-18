@@ -174,6 +174,25 @@ export class Presence {
   }
 
   private fresh = false;
+  /** The × in a tile's corner (shown on hover): puts the tile away without opening it. */
+  private closable<T extends HTMLElement>(tile: T, close: () => void): T {
+    const x = document.createElement('span');
+    x.className = 'x';
+    x.setAttribute('role', 'button');
+    x.setAttribute('aria-label', 'Dismiss');
+    x.title = 'Dismiss';
+    x.textContent = '×';
+    x.onclick = (e) => { e.stopPropagation(); close(); this.render(); };
+    tile.append(x);
+    return tile;
+  }
+  /** Everything gone: sessions and tiles (the test lab starts and resets with this). */
+  clear() {
+    this.sessions.clear(); this.cards.clear();
+    this.waiting = this.latest = undefined;
+    this.save(); this.render();
+  }
+
   /** One shape for every tile: the project line (or the title) led by its icon or colour dot, the title, one status line. */
   private tile(kind: string, i: number, mark: string | undefined, title: string, status: string, above = '', tip = '') {
     const tile = document.createElement('button');
@@ -214,7 +233,8 @@ export class Presence {
       else this.open(id, true, kind === 'pr' ? s.badge?.url : undefined);
       this.render();
     };
-    return tile;
+    // A question still waiting keeps its tile: putting it away wouldn't answer it.
+    return waiting ? tile : this.closable(tile, () => { this.sessions.delete(id); if (this.latest === id) this.latest = undefined; this.save(); });
   }
 
   private cardTile(c: Card, ms: number, i: number) {
@@ -243,6 +263,6 @@ export class Presence {
       if (c.kind === 'focus' && !c.at) this.cards.delete(c.id);   // "Held back" read: gone
       this.render();
     };
-    return tile;
+    return this.closable(tile, () => this.cards.delete(c.id));   // the song's tile comes back when the song or play/pause changes
   }
 }
