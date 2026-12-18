@@ -6,9 +6,12 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createServer as createVite } from 'vite';
 import { mapHook, RELEASE_URL, updateCard, type BuddyEvent, type Card } from './events.ts';
-import { callLink, startAmbient } from './ambient.ts';
+import { callLink, startAmbient, type MusicCmd } from './ambient.ts';
+import { stayAwake, Work } from './awake.ts';
+import { watchAgents } from './agents.ts';
 import { chat, describeNow, isBusy, type Activity } from './brain.ts';
-import { act, answer, HandsError, holdCursor, instant, openSetup, runTask, sayAtCursor, stop, taskApp, watchFn } from './hands.ts';
+import { macCommand, runMac } from './mac.ts';
+import { act, answer, ask, HandsError, holdCursor, instant, openSetup, runTask, sayAtCursor, stop, taskApp, watchFn } from './hands.ts';
 import { tidy } from './dictate.ts';
 import { cloneReady, speakClone, startCloneVoice, transcribe, VoiceError } from './voice.ts';
 import { kokoroReady, speakKokoro, startKokoro } from './kokoro.ts';
@@ -36,9 +39,15 @@ function rememberApp(session: unknown, header: string | string[] | undefined) {
 // What each Claude Code session was last doing, for the chat's "right now" note. In memory only.
 const activity = new Map<string, Activity>();
 
+// Tray › Keep Mac awake while AI works: on by default, held while any coding session is working.
+const work = new Work();
+let awakeOn = true;
+setInterval(() => stayAwake(awakeOn && work.busy()), 30_000).unref();
+
 export function broadcast(ev: BuddyEvent) {
   const data = `data: ${JSON.stringify(ev)}\n\n`;
   for (const res of clients) res.write(data);
+  if (ev.session && ev.state && !['ambient', 'bob', 'hands'].includes(ev.session)) { work.note(ev.session, ev.state); stayAwake(awakeOn && work.busy()); }
   if (!ev.state || !ev.session || ev.session === 'ambient' || ev.session === 'bob' || ev.session === 'hands') return;
   const prev = activity.get(ev.session);
   activity.delete(ev.session);
@@ -57,6 +66,14 @@ function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
     if (isBusy()) return res.writeHead(409).end();
     res.writeHead(202, { 'Content-Type': 'application/json' }).end('{}');
     broadcast({ session: 'bob', state: 'thinking', reply: { text: '' } });
+    // "lock the screen", "kill port 3000", "next song": done here, no model.
+    const mac = macCommand(text);
+    if (mac) {
+      runMac(mac, { ask: (q) => ask(q, broadcast, new AbortController().signal), music: ambient.music })
+        .catch(() => "That didn't work. macOS may need to allow Bob first.")
+        .then((t) => { broadcast({ session: 'bob', reply: { text: t } }); broadcast({ session: 'bob', reply: { done: true } }); });
+      return;
+    }
     // "open Safari", "scroll down", "next tab": straight to his hands, no model at all.
     if (instant(text)) {
       const reply = (t: string) => {
@@ -268,6 +285,41 @@ function handleUpdate(req: http.IncomingMessage, res: http.ServerResponse) {
   });
 }
 
+/** A small JSON body from the tray or the page, or {} when it isn't one. */
+function readJson(req: http.IncomingMessage, max = 2048) {
+  return new Promise<Record<string, unknown>>((resolve) => {
+    let b = '';
+    req.on('data', (c: Buffer) => { if (b.length < max) b += c; });
+    req.on('end', () => { try { const v = JSON.parse(b); resolve(v && typeof v === 'object' ? v : {}); } catch { resolve({}); } });
+  });
+}
+const sendJson = (res: http.ServerResponse, v: unknown) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(v));
+
+// What the tray shows live: the song, the focus timer, and the two permissions only his hands helper can see
+// (refreshed in the background: the first ask may compile the helper).
+let perms: { accessibility?: boolean; screen?: boolean } = {}, permsAt = 0;
+function refreshPerms() {
+  if (Date.now() - permsAt < 20_000) return;
+  permsAt = Date.now();
+  act<{ accessibility: boolean; screen: boolean }>('info').then((i) => { perms = { accessibility: i.accessibility, screen: i.screen }; }, () => {});
+}
+const handleNow = (res: http.ServerResponse) => { refreshPerms(); sendJson(res, { ...ambient.now(), perms }); };
+
+/** POST /settings (tray): {awake, meetings, music, water, bed, health}, any subset. */
+async function handleSettings(req: http.IncomingMessage, res: http.ServerResponse) {
+  const p = await readJson(req);
+  if (typeof p.awake === 'boolean') { awakeOn = p.awake; stayAwake(awakeOn && work.busy()); }
+  ambient.configure(p);
+  sendJson(res, {});
+}
+
+/** POST /music {"cmd": "play"|"pause"|"playpause"|"next"|"previous"} (tray, or a spoken "pause"): answers with the track now. */
+async function handleMusic(req: http.IncomingMessage, res: http.ServerResponse) {
+  const { cmd } = await readJson(req);
+  if (!['play', 'pause', 'playpause', 'next', 'previous'].includes(cmd as string)) return res.writeHead(400).end();
+  sendJson(res, { track: await ambient.music(cmd as MusicCmd) });
+}
+
 /** POST /pomodoro {"on": true|false}: start or stop the focus timer (tray). */
 function handlePomodoro(req: http.IncomingMessage, res: http.ServerResponse) {
   let body = '';
@@ -310,6 +362,13 @@ server.on('request', (req, res) => {
   if (req.method === 'POST' && path === '/focus') return handleFocus(req, res);
   if (req.method === 'POST' && path === '/pomodoro') return handlePomodoro(req, res);
   if (req.method === 'POST' && path === '/update') return handleUpdate(req, res);
+  if (req.method === 'POST' && path === '/settings') return void handleSettings(req, res);
+  if (req.method === 'POST' && path === '/music') return void handleMusic(req, res);
+  if (req.method === 'GET' && path === '/now') return handleNow(res);
+  if (req.method === 'POST' && path === '/notice') {   // the shell: a short line from Bob ("mic muted")
+    readJson(req, 512).then(({ bubble }) => { if (typeof bubble === 'string' && bubble) broadcast({ session: 'ambient', bubble: bubble.slice(0, 40) }); res.writeHead(204).end(); });
+    return;
+  }
   if (req.method === 'POST' && path === '/confirm') return handleConfirm(req, res);
   if (req.method === 'POST' && path === '/model') {   // tray › Thinks with: {"provider": "claude"|"gemini"|"local"}
     let body = '';
@@ -365,10 +424,11 @@ server.on('error', async (e: NodeJS.ErrnoException) => {
   await vite.close();
   openApp();
 });
-let ambient = { focus: (_on: boolean) => {}, base: () => 'idle' as BuddyEvent['base'] };
+let ambient: ReturnType<typeof startAmbient> = { focus: () => {}, base: () => 'idle', configure: () => {}, now: () => ({ track: null, focus: false, focusEnds: 0 }), music: async () => null };
 server.listen(PORT, HOST, () => {
   ambient = startAmbient(broadcast);   // only once we own the port: a second server would double every reminder
   startCloneVoice();                   // same: one copy of the voice model in memory
+  watchAgents(broadcast);              // Codex, Cursor, OpenCode, Copilot: no hooks, so a process scan
   console.log(`[bob] http://${HOST}:${PORT}`);
   if (APP) openApp();
 });

@@ -14,9 +14,16 @@ export const AWAY_AFTER = 3 * MIN;     // no keyboard/mouse this long -> he sits
 export const WATER_EVERY = 45 * MIN;   // active (not away) time between water reminders
 export const FOCUS = 25 * MIN, BREAK = 5 * MIN;
 const MEETING_LEAD = 5 * MIN;          // remind this far ahead
+const CAMERA_CHECK = 2.5 * MIN;        // show the camera this far ahead (checked once a minute)
 const NIGHT_YAWN_EVERY = 20 * MIN;     // midnight to 5am
 
 export interface Signals { away: boolean; lowBattery: boolean; hot: boolean; focus: boolean; music: string }
+
+/** The tray's Show under the notch / Nudges and alerts ticks (POST /settings). All on by default. */
+export interface AmbientPrefs { meetings: boolean; music: boolean; water: boolean; bed: boolean; health: boolean }
+export const LOW_DISK_GB = 10, LOW_MEMORY_PCT = 10;
+/** What's in the player: shown in the tray (with its controls) while playing or paused. */
+export interface Track { app: 'Spotify' | 'Music'; name: string; artist: string; playing: boolean }
 
 /** What he does when nothing else is going on. You being away wins; music is the least of it. */
 export function baseState(s: Signals): State {
@@ -33,16 +40,26 @@ const run = (cmd: string, args: string[]) => new Promise<string>((resolve) =>
 const jxa = (script: string) => (MAC ? run('osascript', ['-l', 'JavaScript', '-e', script]) : Promise.resolve(''));
 
 // Spotify or Apple Music, only if already running (so nothing gets launched). Asks once for Automation access.
+// The playing one wins; else a paused one, so the tray can still resume it.
 const MUSIC = `ObjC.import('AppKit');
 function run() {
-  const apps = $.NSWorkspace.sharedWorkspace.runningApplications, ids = new Set();
+  const apps = $.NSWorkspace.sharedWorkspace.runningApplications, ids = new Set(), out = [];
   for (let i = 0; i < apps.count; i++) ids.add(apps.objectAtIndex(i).bundleIdentifier.js);
-  for (const id of ['com.spotify.client', 'com.apple.Music']) {
+  for (const [id, app] of [['com.spotify.client', 'Spotify'], ['com.apple.Music', 'Music']]) {
     if (!ids.has(id)) continue;
-    try { const a = Application(id); if (a.playerState() !== 'playing') continue; const t = a.currentTrack(); return t.name() + ' — ' + t.artist(); } catch (e) {}
+    try { const a = Application(id), st = a.playerState(); if (st === 'stopped') continue; const t = a.currentTrack();
+      out.push({ app, name: t.name(), artist: t.artist(), playing: st === 'playing' }); } catch (e) {}
   }
-  return '';
+  return JSON.stringify(out.find((t) => t.playing) || out[0] || null);
 }`;
+export const trackLine = (t: Track | null) => (t ? `${t.name} — ${t.artist}` : '');
+/** Play/pause, next or previous in that player. Never launches one. */
+/** play and pause say which they mean (a spoken "pause" never starts the music); playpause toggles, like the tray button. */
+export type MusicCmd = 'play' | 'pause' | 'playpause' | 'next' | 'previous';
+export function control(t: Track | null, cmd: MusicCmd) {
+  if (!t || !MAC) return Promise.resolve('');
+  return run('osascript', ['-e', `tell application "${t.app}" to ${cmd === 'next' ? 'next track' : cmd === 'previous' ? 'previous track' : cmd}`]);
+}
 
 // Timed events starting in the next few minutes, via EventKit (so recurring ones like a standup show up).
 // Asks for Calendar access the first time; denied = never anything.
@@ -75,14 +92,20 @@ async function idleMs() {
 }
 // ponytail: load average per core stands in for "hot"; real thermal state needs a native helper.
 const hot = () => os.loadavg()[0] / os.cpus().length > 0.9;
+/** "System-wide memory free percentage: 23%" -> 23 (100 when unknown). */
+export const memoryFree = (out: string) => Number(/free percentage:\s*(\d+)%/.exec(out)?.[1] ?? 100);
+/** `df -k /` -> free GB on the startup disk (Infinity when unknown). */
+export const diskFreeGb = (out: string) => { const n = Number(out.trim().split('\n').at(-1)?.split(/\s+/)[3]); return n ? n / 1024 / 1024 : Infinity; };
 
 const short = (s: string, n = 26) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 export const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
 
 export function startAmbient(send: (ev: BuddyEvent) => void) {
   const s: Signals = { away: false, lowBattery: false, hot: false, focus: false, music: '' };
+  const prefs: AmbientPrefs = { meetings: true, music: true, water: true, bed: true, health: true };
+  let track: Track | null = null, lowMemory = false, diskDay = '';
   let base: State = 'idle', lastWater = Date.now(), lastYawn = 0, focusTimer: NodeJS.Timeout | undefined;
-  const reminded = new Set<string>();
+  const reminded = new Set<string>(), checked = new Set<string>();
   const session = 'ambient';
   // While focusing, only meetings get through: everything else is held and counted on the focus tile.
   let held: string[] = [], focusEnds = 0;
@@ -99,10 +122,18 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
   async function system() {
     const [pct, idle] = MAC ? await Promise.all([battery(), idleMs()]) : [100, 0];
     const away = idle >= AWAY_AFTER;
-    if (pct <= 10 && !s.lowBattery) say(undefined, `battery ${pct}%`, true);
-    Object.assign(s, { away, lowBattery: pct <= 10, hot: hot() });
+    if (pct <= 10 && !s.lowBattery && prefs.health) say(undefined, `battery ${pct}%`, true);
+    Object.assign(s, { away, lowBattery: prefs.health && pct <= 10, hot: prefs.health && hot() });
+    if (MAC && prefs.health) {
+      const [mem, disk] = await Promise.all([run('memory_pressure', []), run('df', ['-k', '/'])]);
+      const free = memoryFree(mem), gb = diskFreeGb(disk), day = new Date().toDateString();
+      if (free < LOW_MEMORY_PCT && !lowMemory) say('worried', "memory's tight", true);
+      lowMemory = free < LOW_MEMORY_PCT;
+      if (gb < LOW_DISK_GB && diskDay !== day) { diskDay = day; say('worried', `disk almost full · ${Math.floor(gb)} GB left`, true); }
+    }
     if (!away) {
-      const music = await jxa(MUSIC);
+      try { track = JSON.parse((await jxa(MUSIC)) || 'null'); } catch { track = null; }
+      const music = track?.playing && prefs.music ? trackLine(track) : '';
       if (music && music !== s.music) say(undefined, `♪ ${short(music)}`);
       s.music = music;
     }
@@ -112,19 +143,21 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
   async function clockwork() {
     const now = Date.now(), h = new Date(now).getHours();
     if (s.away) lastWater = now; // away time doesn't count
-    else if (now - lastWater >= WATER_EVERY) { lastWater = now; say('drink', 'water break'); }
-    if (!s.away && h < 5 && now - lastYawn >= NIGHT_YAWN_EVERY) { lastYawn = now; say('yawn', `it's ${hourLabel(h)}… bed?`); }
-    try {
+    else if (now - lastWater >= WATER_EVERY) { lastWater = now; if (prefs.water) say('drink', 'water break'); }
+    if (!s.away && h < 5 && now - lastYawn >= NIGHT_YAWN_EVERY) { lastYawn = now; if (prefs.bed) say('yawn', `it's ${hourLabel(h)}… bed?`); }
+    if (prefs.meetings) try {
       type Ev = { title: string; start: number; url?: string; location?: string; notes?: string };
       for (const e of JSON.parse((await jxa(CALENDAR)) || '[]') as Ev[]) {
         const key = `${e.title}@${e.start}`;
+        // About 2 minutes out: a look at yourself before the call (the page shows the camera for a few seconds).
+        if (!checked.has(key) && e.start - Date.now() <= CAMERA_CHECK) { checked.add(key); send({ mirror: true, bubble: 'camera check', session }); }
         if (reminded.has(key)) continue;
         reminded.add(key);
         send({ card: { id: `meeting:${key}`, kind: 'meeting', title: e.title || 'Meeting', at: e.start, url: callLink(e.url, e.location, e.notes) } });
         say('meeting', `${short(e.title || 'meeting', 20)} in ${Math.max(1, Math.round((e.start - Date.now()) / MIN))}`, true);
       }
     } catch { /* no calendar access */ }
-    if (reminded.size > 200) reminded.clear();
+    if (reminded.size > 200) { reminded.clear(); checked.clear(); }
   }
 
   /** Pomodoro: FOCUS minutes working with you, a stretch, BREAK minutes off, repeat until stopped. */
@@ -148,5 +181,21 @@ export function startAmbient(send: (ev: BuddyEvent) => void) {
   const tick = (f: () => Promise<void>, ms: number) => { f(); setInterval(f, ms).unref(); };
   tick(system, 15_000);
   tick(clockwork, MIN);
-  return { focus, base: () => base };
+  /** Tray settings: a tick turned off stops it now (the music mood, the battery worry) and from then on. */
+  function configure(next: Partial<AmbientPrefs>) {
+    for (const k of Object.keys(prefs) as (keyof AmbientPrefs)[]) if (typeof next[k] === 'boolean') prefs[k] = next[k];
+    if (!prefs.music) s.music = '';
+    if (!prefs.health) Object.assign(s, { lowBattery: false, hot: false });
+    update();
+  }
+  /** The tray's live rows: the song and the focus timer. */
+  const now = () => ({ track: prefs.music ? track : null, focus: s.focus, focusEnds: s.focus ? focusEnds : 0 });
+  async function music(cmd: MusicCmd) {
+    await control(track, cmd);
+    await new Promise((r) => setTimeout(r, 400));   // let the player settle, then read it back
+    try { track = JSON.parse((await jxa(MUSIC)) || 'null'); } catch { /* keep the old one */ }
+    return track;
+  }
+
+  return { focus, base: () => base, configure, now, music };
 }

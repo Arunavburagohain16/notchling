@@ -4,6 +4,7 @@
 <dict>
   <key>LSUIElement</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Bob listens when you talk to him or hold Fn to dictate. Audio is transcribed on your Mac.</string>
+  <key>NSCameraUsageDescription</key><string>Before a meeting, Bob shows your camera for a few seconds so you can check how you look. Nothing is recorded.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Bob turns what you say into text on your Mac.</string>
   <key>NSAppleEventsUsageDescription</key><string>Bob checks what's playing and your next meeting, and opens apps you ask for.</string>
 </dict>
