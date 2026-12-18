@@ -2,6 +2,7 @@ import type { BuddyEvent, Card } from '../server/events';
 
 const clock = () => Date.now() / 1000;   // wall time, seconds: the animation clock can be paused, and saved cards outlive a restart
 const SAVED = 'bob.sessions';
+const LEAVE_MS = 220;     // the tiles' fade-out, as #tiles.leaving in index.html
 const SHOW_FOR = 5_000;    // ms the tiles stay after you use the notch or a shortcut; then only the notch is left
 const REMIND_EVERY = 30;   // s between reminder chimes while a session waits on you
 const MAX_REMINDERS = 3;
@@ -56,6 +57,7 @@ export class Presence {
   private renderedAt = 0;
   private shown = false;
   private hideTimer = 0;
+  private leaveTimer = 0;
   /** Off in the test lab while it keeps the tiles open. */
   autoHide = true;
   /** Tray › Show Claude Code sessions. Off: only his own hands' tile and questions show. */
@@ -166,7 +168,16 @@ export class Presence {
     ];
     tiles.sort((a, b) => a.rank - b.rank);
     const show = this.showing && this.active() && tiles.length > 0;
-    if (!show) { this.card.hidden = true; this.shown = false; return; }
+    if (!show) {
+      if (this.shown) {   // fade out (CSS .leaving), then hide
+        this.shown = false;
+        this.card.classList.add('leaving');
+        this.leaveTimer = window.setTimeout(() => { this.card.hidden = true; this.card.classList.remove('leaving'); }, LEAVE_MS);
+      } else if (!this.card.classList.contains('leaving')) this.card.hidden = true;
+      return;
+    }
+    clearTimeout(this.leaveTimer);   // shown again mid-fade
+    this.card.classList.remove('leaving');
     this.fresh = !this.shown;   // animate in once per hover, not on every refresh
     this.card.hidden = false;
     this.shown = true;
