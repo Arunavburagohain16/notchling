@@ -326,6 +326,7 @@ async function send(text: string, spoken = false) {
   else if (!res?.ok) chatReply.textContent = "I can't reach my server.";
 }
 async function talkByVoice() {
+  presence.show();
   if (recording) return recording.stop();              // pressed again: that's all, send it now
   conversing = true;
   speaker.stop();                                      // talking over him interrupts him
@@ -368,6 +369,7 @@ let dictation: Recording | undefined, dictatedAt = 0;
 function dictate(what: 'start' | 'stop' | 'cancel') {
   if (what === 'start') {
     if (dictation) return;
+    presence.show();
     const rec: Recording = record((l) => micDot.style.setProperty('--level', l.toFixed(2)), true);
     dictation = rec;
     micDot.hidden = false;
@@ -423,7 +425,7 @@ function setHandsFree(on: boolean) {
   fetch('/say', { method: 'POST', body: JSON.stringify({ text: on ? 'Listening' : 'Stopped listening', ms: 1500 }) }).catch(() => {});
 }
 micDot.addEventListener('click', (e) => { e.stopPropagation(); setHandsFree(false); });
-const talkKey = () => setHandsFree(!handsFree);
+const talkKey = () => { presence.show(); setHandsFree(!handsFree); };
 chatBox.querySelector('.mic')!.addEventListener('click', talkByVoice);
 // Back to the notch: folds the reply away now (hands-free keeps listening; its orange dot stays).
 chatBox.querySelector('.tuck')!.addEventListener('click', (e) => { e.stopPropagation(); cancelListening(); speaker.stop(); clearTimeout(chatTimer); closeChat(); });

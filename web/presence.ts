@@ -2,7 +2,7 @@ import type { BuddyEvent, Card } from '../server/events';
 
 const clock = () => Date.now() / 1000;   // wall time, seconds: the animation clock can be paused, and saved cards outlive a restart
 const SAVED = 'bob.sessions';
-const IDLE_HIDE = 5000;   // ms: the tiles fold away when the pointer rests on the notch this long without moving
+const SHOW_FOR = 10_000;   // ms the tiles stay after you use the notch or a shortcut; then only the notch is left
 const REMIND_EVERY = 30;   // s between reminder chimes while a session waits on you
 const MAX_REMINDERS = 3;
 const DONE_FOR = 10 * 60;  // s a finished session keeps its tile once you've opened it
@@ -52,11 +52,10 @@ export class Presence {
   private latest?: string;
   private remindAt = 0;
   private reminders = 0;
-  private hovering = false;
+  private showing = false;
   private renderedAt = 0;
   private shown = false;
-  private leaveTimer = 0;
-  private idleTimer = 0;
+  private hideTimer = 0;
   /** Off in the test lab while it keeps the tiles open. */
   autoHide = true;
   /** Tray › Show Claude Code sessions. Off: only his own hands' tile and questions show. */
@@ -77,14 +76,10 @@ export class Presence {
       if (down && Math.hypot(e.screenX - down.x, e.screenY - down.y) < 5 && this.active()) this.open();
       down = undefined;
     });
-    // Hovering the island or the tiles under it keeps them up; a short grace lets the pointer cross the gap.
     try { for (const [id, s] of JSON.parse(localStorage.getItem(SAVED) ?? '[]')) this.sessions.set(id, id === 'hands' ? { ...s, unseen: false } : s); } catch { /* none saved */ }
     for (const el of [hover, card]) {
-      // Any move, click or scroll on the island or a tile shows them and restarts the idle clock.
-      for (const type of ['pointerenter', 'pointermove', 'pointerdown', 'wheel']) el.addEventListener(type, () => this.poke(), { passive: true });
-      el.addEventListener('pointerleave', () => {
-        this.leaveTimer = window.setTimeout(() => { this.hovering = false; this.render(); }, 180);
-      });
+      // Hovering or clicking the island or a tile: the tiles show (again) for SHOW_FOR, wherever the pointer goes next.
+      for (const type of ['pointerenter', 'pointerdown']) el.addEventListener(type, () => this.show());
     }
   }
 
@@ -137,7 +132,7 @@ export class Presence {
 
   update() {
     const now = clock();
-    if (this.hovering && now > this.renderedAt + 1) this.render();   // keep minutes and states fresh
+    if (this.showing && now > this.renderedAt + 1) this.render();   // keep minutes and states fresh
     if (!this.isWaiting || now < this.remindAt || this.reminders >= MAX_REMINDERS) return;
     this.reminders++;
     this.remindAt = now + REMIND_EVERY;
@@ -170,7 +165,7 @@ export class Presence {
       ...cards.map((c) => ({ rank: cardRank(c), make: (i: number) => this.cardTile(c, ms, i) })),
     ];
     tiles.sort((a, b) => a.rank - b.rank);
-    const show = this.hovering && this.active() && tiles.length > 0;
+    const show = this.showing && this.active() && tiles.length > 0;
     if (!show) { this.card.hidden = true; this.shown = false; return; }
     this.fresh = !this.shown;   // animate in once per hover, not on every refresh
     this.card.hidden = false;
@@ -179,10 +174,11 @@ export class Presence {
   }
 
   private fresh = false;
-  private poke() {
-    clearTimeout(this.leaveTimer); clearTimeout(this.idleTimer);
-    if (!this.hovering) { this.hovering = true; this.render(); }
-    this.idleTimer = window.setTimeout(() => { if (this.autoHide && this.hovering) { this.hovering = false; this.render(); } }, IDLE_HIDE);
+  /** You used the notch or a shortcut (talk, hands-free, dictation): the tiles appear at once, for SHOW_FOR. */
+  show() {
+    clearTimeout(this.hideTimer);
+    if (!this.showing) { this.showing = true; this.render(); }
+    this.hideTimer = window.setTimeout(() => { if (this.autoHide && this.showing) { this.showing = false; this.render(); } }, SHOW_FOR);
   }
   /** The × in a tile's corner (shown on hover): puts the tile away without opening it. */
   private closable<T extends HTMLElement>(tile: T, close: () => void): T {
