@@ -24,6 +24,9 @@
 - **Talk and dictate.** ⇧⌘Space to talk to him hands-free. Hold **Fn** anywhere to dictate: what you say is cleaned up for the app in front (an email, a chat message, a prompt) and typed where your caret is.
 - **Your model, your choice.** Speech is transcribed on your Mac. Chat, hands and dictation clean-up run on Claude or Gemini with your own API key, or on a model in Ollama or LM Studio on your Mac, where nothing leaves it. With Claude, chat and dictation use Haiku, which costs a typical user a few dollars a month or less; a local model costs nothing.
 
+<p align="center"><a href="https://notchling.souravdey.space/#film"><img src="site/media/film-poster.webp" width="640" alt="Meet Bob: the poster of the launch film. Click to watch it, 1:36 with sound, on the website"></a><br>
+  <b><a href="https://notchling.souravdey.space/#film">▶ Watch the film</a></b> (1:36): talking, dictating, and doing things across your apps.</p>
+
 ## A look at the island
 
 *Captured from the app's own page on a 14" MacBook Pro screen, with sample events standing in for real tasks and sessions. To re-shoot them after a UI change, keep Bob running, have `cwebp` (`brew install webp`) and run `npx electron scripts/readme-shots/main.cjs` (add a name such as `working` for just one).*
