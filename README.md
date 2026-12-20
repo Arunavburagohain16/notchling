@@ -16,7 +16,7 @@
 <p align="center"><b>macOS only</b> (Apple Silicon recommended) · Claude, Gemini or a local model · MIT</p>
 
 <p align="center">
-  <img src="docs/images/island.webp" width="880" alt="Bob's island in a MacBook notch, looping: hovering shows three Claude Code session tiles, then he texts Jev step by step in Contacts and Messages with a Stop button, asks Allow or Cancel before sending, and says Done">
+  <img src="docs/images/island.webp" width="880" alt="Bob's island in a MacBook notch, looping: hovering shows the hint row (click to talk, ⇧⌘Space hands-free, hold fn to dictate) and three session tiles, then he texts Jev step by step in Contacts and Messages with a Stop button, asks Allow or Cancel before sending, and says Done">
 </p>
 
 - **Your AI coding sessions, at a glance.** Claude Code through its hooks; Codex, Cursor's agent, OpenCode and Copilot CLI found by a process scan, no setup. He reacts as each session reads, edits, runs and finishes. Only a question breaks through; hover the island for one card per session, named by what you asked it, with the ones that finished while you weren't looking kept until you open them. PR ready (until it's merged), tests or a deploy failing, a meeting about to start and your focus timer get cards too. What lasts, like the song playing or the minutes left in a focus block, stays on the right of the notch.
@@ -47,6 +47,14 @@
 **Hover the island for your Claude Code sessions**, one tile each with its project's colour, the one that needs you first; Codex, Cursor, OpenCode and Copilot CLI sessions get tiles too, and so do PRs, failing builds and meetings. They fold away 5 s after the pointer leaves, and the **×** on a tile dismisses it. Turn them off in the menu bar under **Show under the notch › AI coding sessions**.
 
 <p align="center"><img src="docs/images/sessions.webp" width="880" alt="Claude Code session tiles under the island: a PR ready, two sessions working, and a meeting in 5 minutes"></p>
+
+**Only a question breaks through.** The island shows it with an **Open** button; the other sessions, Codex among them, wait in their tiles.
+
+<p align="center"><img src="docs/images/states.webp" width="880" alt="A question on the island, needs your OK: running npm test, with an Open button; tiles below: one needs you, two working (one of them Codex), one stopped"></p>
+
+**What lasts sits on the right of the notch**, like the song playing; hover for its tile, click it to play or pause.
+
+<p align="center"><img src="docs/images/music.webp" width="880" alt="The song in the notch, Midnight City by M83, its tile under the island saying Playing, and the hint row: click to talk, ⇧⌘Space hands-free, hold fn to dictate"></p>
 
 ## Install the app
 
