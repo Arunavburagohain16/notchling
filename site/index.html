@@ -62,6 +62,8 @@
   nav .cta { background: var(--blue); color: #fff; padding: 5px 14px; border-radius: 980px; }
   nav .cta:hover { text-decoration: none; background: #0077ed; }
   @media (max-width: 640px) { nav .links { display: none; } }
+  .btn.phone { display: none; }
+  @media (max-width: 640px) { .btn.desk { display: none; } .btn.phone { display: inline-flex; } }   /* phones get the docs, not the film */
 
   .hero { text-align: center; padding: 72px 0 0; }
   .hero .icon { width: 96px; height: 96px; }
@@ -261,7 +263,8 @@
     <p class="lede">A small furry helper for your Mac. He watches your AI coding sessions, does things on your Mac while you watch, and types what you say wherever your cursor is.</p>
     <div class="buttons">
       <a class="btn primary dmg shine" href="#download">Download for Mac</a>
-      <a class="btn ghost" href="#film">Watch the film <span>›</span></a>
+      <a class="btn ghost desk" href="#film">Watch the film <span>›</span></a>
+      <a class="btn ghost phone" href="/docs/">Read the docs <span>›</span></a>
     </div>
     <p class="small">Free · macOS on Apple silicon · bring your own model</p>
   </div>
