@@ -1,4 +1,4 @@
-// Claude uses its own SDK; Gemini, Azure Foundry and local models speak the OpenAI chat format.
+// Claude uses its own SDK. Azure can use Responses as well as the shared OpenAI chat format.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import type Anthropic from '@anthropic-ai/sdk';
@@ -50,6 +50,7 @@ export type Msg =
 interface Call { id: string; type: 'function'; function: { name: string; arguments: string } }
 export interface Tool { type: 'function'; function: { name: string; description: string; parameters: object } }
 export interface Reply { text: string; calls: { id: string; name: string; input: Record<string, unknown> }[]; message: Msg }
+interface Request { model?: string; system: string; messages: Msg[]; tools?: Tool[]; json?: boolean; maxTokens?: number; signal?: AbortSignal }
 
 /** Claude's tool definitions as plain function tools. Gemini's older schema reader rejects additionalProperties. */
 const loose = (s: unknown): unknown => (Array.isArray(s) ? s.map(loose) : s && typeof s === 'object'
@@ -72,8 +73,66 @@ function azureBase() {
   return new URL('/openai/v1/', base);
 }
 
-/** One chat completion. json: reply as a JSON object. */
-export async function complete(req: { model?: string; system: string; messages: Msg[]; tools?: Tool[]; json?: boolean; maxTokens?: number; signal?: AbortSignal }): Promise<Reply> {
+// A deployment can have an arbitrary alias. Remember an explicit Azure routing error per resource and alias.
+const responsesDeployments = new Set<string>();
+type OutputItem =
+  | { type: 'message'; content: { type: string; text?: string }[] }
+  | { type: 'function_call'; call_id: string; name: string; arguments: string }
+  | { type: 'reasoning'; encrypted_content?: string };
+
+// Replay the exact output items (including encrypted reasoning) for the next tool round only.
+// Keeping them off the serialized chat message also keeps them out of conversation history.
+const turnOutput = new WeakMap<Msg, OutputItem[]>();
+function responseInput(message: Msg): object[] {
+  if (message.role === 'tool') {
+    return [{ type: 'function_call_output', call_id: message.tool_call_id, output: message.content }];
+  }
+  if (message.role === 'assistant') return turnOutput.get(message) ?? [message];
+  if (typeof message.content === 'string') return [message];
+  const content = message.content.map(part => part.type === 'text'
+    ? { type: 'input_text', text: part.text }
+    : { type: 'input_image', image_url: part.image_url.url });
+  return [{ role: message.role, content }];
+}
+
+function responsesBody(req: Request, model: string) {
+  return {
+    model, store: false, include: ['reasoning.encrypted_content'],
+    reasoning: { effort: 'low' },
+    max_output_tokens: req.maxTokens ?? 2000,
+    input: [{ role: 'system', content: req.system }, ...req.messages.flatMap(responseInput)],
+    tools: req.tools?.map(tool => ({ type: 'function', ...tool.function, strict: false })),
+    ...(req.json ? { text: { format: { type: 'json_object' } } } : {}),
+  };
+}
+
+function responsesReply(data: { status: string; output?: OutputItem[]; incomplete_details?: { reason?: string } }): Reply {
+  if (data.incomplete_details?.reason === 'max_output_tokens') throw new LLMError('Azure reached the token limit before finishing. Try a shorter task.');
+  if (data.status !== 'completed' || !data.output) throw new LLMError('Azure Foundry did not finish the request.');
+  const calls: Reply['calls'] = [];
+  const text: string[] = [];
+  for (const item of data.output) {
+    if (item.type === 'message') {
+      for (const part of item.content) {
+        if (part.type === 'refusal') throw new LLMError('Azure Foundry declined this request.');
+        if (part.type === 'output_text' && part.text) text.push(part.text);
+      }
+    } else if (item.type === 'function_call') {
+      let input;
+      try { input = JSON.parse(item.arguments); } catch { throw new LLMError('Azure returned invalid tool arguments.'); }
+      if (!input || typeof input !== 'object' || Array.isArray(input)) throw new LLMError('Azure returned invalid tool arguments.');
+      calls.push({ id: item.call_id, name: item.name, input });
+    }
+  }
+  const content = text.join('\n').trim();
+  if (!content && !calls.length) throw new LLMError('No usable reply from Azure Foundry.');
+  const message: Msg = { role: 'assistant', content };
+  if (calls.length) turnOutput.set(message, data.output);
+  return { text: content, calls, message };
+}
+
+/** One completion. json: reply as a JSON object. */
+export async function complete(req: Request): Promise<Reply> {
   loadEnv();
   const current = provider();
   const azure = current === 'azure';
@@ -83,11 +142,13 @@ export async function complete(req: { model?: string; system: string; messages: 
   if (azure && !key) throw new LLMError('Add AZURE_FOUNDRY_API_KEY to ~/.bob/.env (menu › Bob’s brain › Add an API key…).');
   if (!key) throw new LLMError('I need a Gemini key to think: add GEMINI_API_KEY to ~/.bob/.env (menu › Bob\'s brain › Add an API key…).');
   const model = req.model ?? models().fast;
-  const send = (tokenField: string) => fetch(new URL('chat/completions', base), {
+  const deployment = `${base}:${model}`;
+  let responses = azure && (model === 'gpt-6.2-sol' || responsesDeployments.has(deployment));
+  const send = (tokenField: string) => fetch(new URL(responses ? 'responses' : 'chat/completions', base), {
     method: 'POST', signal: req.signal,
     ...(azure ? { redirect: 'error' } : {}),
     headers: { 'Content-Type': 'application/json', ...(azure ? { 'api-key': key } : { Authorization: `Bearer ${key}` }) },
-    body: JSON.stringify({
+    body: JSON.stringify(responses ? responsesBody(req, model) : {
       model,
       [tokenField]: req.maxTokens ?? 2000,
       messages: [{ role: 'system', content: req.system }, ...req.messages],
@@ -97,12 +158,17 @@ export async function complete(req: { model?: string; system: string; messages: 
     }),
   });
   let res: Response;
+  let azureError: { code?: string; param?: string; message?: string } | undefined;
   try {
     res = await send(azure ? 'max_completion_tokens' : 'max_tokens');
-    // Some partner deployments only accept the older field. Deployment aliases don't reveal model families.
-    if (azure && res.status === 400) {
-      const error = await res.json().catch(() => null);
-      if (error?.error?.param === 'max_completion_tokens' && error.error.code === 'unsupported_parameter') {
+    if (azure && !responses && res.status === 400) {
+      azureError = (await res.json().catch(() => null))?.error;
+      // Retry only an explicit API/parameter mismatch, never a refusal or an ambiguous failure.
+      if (azureError?.param === 'reasoning_effort' && azureError.message?.includes('/v1/responses')) {
+        responses = true;
+        res = await send('max_completion_tokens');
+        if (res.ok) responsesDeployments.add(deployment);
+      } else if (azureError?.param === 'max_completion_tokens' && azureError.code === 'unsupported_parameter') {
         res = await send('max_tokens');
       }
     }
@@ -113,7 +179,13 @@ export async function complete(req: { model?: string; system: string; messages: 
   }
   if (!res.ok) {
     if (azure) {
-      if (res.status === 400) throw new LLMError('Azure rejected the request. Check deployment capabilities and content filters.');
+      if (res.status === 400) {
+        if (!res.bodyUsed) azureError = (await res.json().catch(() => null))?.error;
+        if (azureError?.code === 'content_filter') throw new LLMError('Azure Foundry declined this request.');
+        const param = azureError?.param;
+        if (param && /^[\w.[\]-]{1,80}$/.test(param)) throw new LLMError(`Azure rejected "${param}" for deployment "${model}".`);
+        throw new LLMError(`Azure rejected the request. Check the capabilities of deployment "${model}".`);
+      }
       if (res.status === 401) throw new LLMError('Azure rejected my key. Check AZURE_FOUNDRY_API_KEY.');
       if (res.status === 403) throw new LLMError('Access denied. Check permissions and network access to your Azure resource.');
       if (res.status === 404) throw new LLMError(`Check AZURE_FOUNDRY_ENDPOINT and the Azure deployment name "${model}".`);
@@ -127,6 +199,7 @@ export async function complete(req: { model?: string; system: string; messages: 
     if (res.status === 404 && !gemini) throw new LLMError(`Your local model doesn't have ${req.model ?? models().fast}. Run: ollama pull ${req.model ?? models().fast}`);
     throw new LLMError(`Something broke on ${NAME[current]}'s side (${res.status}).`);
   }
+  if (responses) return responsesReply(await res.json());
   const data = await res.json() as { choices?: { finish_reason?: string; message?: { content: string | null; tool_calls?: Call[]; refusal?: string } }[] };
   const choice = data.choices?.[0];
   const message = choice?.message;

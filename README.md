@@ -170,9 +170,9 @@ AZURE_FOUNDRY_FAST_MODEL=my-fast-deployment
 AZURE_FOUNDRY_STRONG_MODEL=my-strong-deployment
 ```
 
-Use the **deployment names** shown in Foundry, which can differ from the catalog model names. Both deployments must be on the same resource. Bob accepts `https://<resource>.services.ai.azure.com` and `https://<resource>.openai.azure.com`, with or without `/openai/v1/`. Use the resource URL, not a project or deployment URL. Bob adds the [v1 Chat Completions route](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle) automatically.
+Use the **deployment names** shown in Foundry, which can differ from the catalog model names. Both deployments must be on the same resource. Bob accepts `https://<resource>.services.ai.azure.com` and `https://<resource>.openai.azure.com`, with or without `/openai/v1/`. Use the resource URL, not a project or deployment URL. Bob adds the [v1 API route](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle) automatically.
 
-Choose deployments that support Chat Completions, function calling and image input for screen tasks. The fast model also handles dictation and JSON risk checks. If a risk check fails, Bob asks for confirmation. Responses-only deployments aren't supported.
+Bob uses Responses for `gpt-6.2-sol` and Chat Completions by default for other deployments. If Azure reports that reasoning with function tools requires Responses, Bob retries there and remembers that route for the deployment until restart. Choose deployments with function calling and image input for screen tasks. The fast model also handles dictation and JSON risk checks. If a risk check fails, Bob asks for confirmation.
 
 For the standalone server, set `BOB_PROVIDER=azure`. You can also set `brain.azure.endpoint`, `brain.azure.fast` and `brain.azure.strong` in `config.json`; the environment variables above take priority. Keep the key in `~/.bob/.env`.
 

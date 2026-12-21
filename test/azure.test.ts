@@ -58,6 +58,60 @@ it('retries a rejected token field only on an explicit unsupported parameter err
   expect(body(1)).not.toHaveProperty('max_completion_tokens');
 });
 
+function responseText(text: string) {
+  return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text }] }] });
+}
+
+it('uses Responses for gpt-6.2-sol tools, replaying reasoning and matching tool results by call_id', async () => {
+  vi.stubEnv('AZURE_FOUNDRY_FAST_MODEL', 'gpt-6.2-sol');
+  const output = [
+    { type: 'reasoning', encrypted_content: 'opaque' },
+    { type: 'function_call', id: 'fc_1', call_id: 'call_1', name: 'open', arguments: '{"target":"Notes"}' },
+  ];
+  fetchMock.mockResolvedValueOnce(Response.json({ status: 'completed', output })).mockResolvedValueOnce(responseText('Done.'));
+  const req = { system: 'sys', tools: PLAIN_TOOLS, maxTokens: 1500 };
+  const user = { role: 'user' as const, content: 'Open Notes' };
+  const first = await complete({ ...req, messages: [user] });
+  expect(String(fetchMock.mock.calls[0][0])).toBe('https://bob.services.ai.azure.com/openai/v1/responses');
+  expect(body()).toMatchObject({ model: 'gpt-6.2-sol', store: false, max_output_tokens: 1500, reasoning: { effort: 'low' } });
+  expect(body().tools[0]).toMatchObject({ type: 'function', name: 'press_element' });
+  expect(first.calls).toEqual([{ id: 'call_1', name: 'open', input: { target: 'Notes' } }]);
+  const content = asParts([{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'abc' } }]);
+  const next = await complete({ ...req, messages: [
+    user, first.message, { role: 'tool', tool_call_id: first.calls[0].id, content: 'Opened' }, { role: 'user', content },
+  ] });
+  expect(next.text).toBe('Done.');
+  expect(body(1).input).toEqual([
+    { role: 'system', content: 'sys' }, user, ...output,
+    { type: 'function_call_output', call_id: 'call_1', output: 'Opened' },
+    { role: 'user', content: [{ type: 'input_image', image_url: 'data:image/jpeg;base64,abc' }] },
+  ]);
+});
+
+it('learns the Responses route for an alias and puts the JSON instruction in the risk-check input', async () => {
+  vi.stubEnv('AZURE_FOUNDRY_FAST_MODEL', 'sol-alias');
+  const error = { param: 'reasoning_effort', message: 'To use function tools, use /v1/responses or set reasoning_effort to none.' };
+  fetchMock.mockResolvedValueOnce(Response.json({ error }, { status: 400 }))
+    .mockResolvedValueOnce(responseText('OK')).mockResolvedValueOnce(responseText('{"consequential":false}'));
+  await complete({ ...request, tools: PLAIN_TOOLS });
+  const result = await decide(vi.fn(), 'search', '', new AbortController().signal);
+  expect(result.consequential).toBe(false);
+  expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+    '/openai/v1/chat/completions', '/openai/v1/responses', '/openai/v1/responses',
+  ]);
+  expect(body(2).input[0].content).toContain('JSON');
+  expect(body(2).text.format.type).toBe('json_object');
+});
+
+it('rejects incomplete Responses before returning any actions', async () => {
+  vi.stubEnv('AZURE_FOUNDRY_FAST_MODEL', 'gpt-6.2-sol');
+  fetchMock.mockResolvedValueOnce(Response.json({
+    status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' },
+    output: [{ type: 'function_call', call_id: 'call_1', name: 'open', arguments: '{}' }],
+  }));
+  await expect(complete(request)).rejects.toThrow(/token limit/);
+});
+
 it('requests JSON and asks the user if Azure filters the risk check', async () => {
   fetchMock.mockResolvedValueOnce(reply('{"consequential":false}', 'content_filter'));
   const result = await decide(vi.fn(), 'press Return', '', new AbortController().signal);
