@@ -18,7 +18,7 @@
 <p align="center"><b>An open-source alternative to OpenAI's Skydive</b> that lives in your notch and runs on the model you choose, including one on your Mac.<br>
   <a href="https://notchling.souravdey.space">notchling.souravdey.space</a> · <a href="https://github.com/Souravdey777/notchling/releases/latest">Download for Mac</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
-<p align="center"><b>macOS only</b> (Apple Silicon recommended) · Claude, Gemini or a local model · MIT</p>
+<p align="center"><b>macOS only</b> (Apple Silicon recommended) · Claude, Gemini, Azure Foundry or a local model · MIT</p>
 
 <p align="center">
   <img src="docs/images/island.webp" width="880" alt="Bob's island in a MacBook notch, looping: hovering shows the hint row (click to talk, ⇧⌘Space hands-free, hold fn to dictate) and three session tiles, then he texts Jev step by step in Contacts and Messages with a Stop button, asks Allow or Cancel before sending, and says Done">
@@ -27,7 +27,7 @@
 - **Your AI coding sessions, at a glance.** Claude Code through its hooks; Codex, Cursor's agent, OpenCode and Copilot CLI found by a process scan, no setup. He reacts as each session reads, edits, runs and finishes. Only a question breaks through; hover the island for one card per session, named by what you asked it, with the ones that finished while you weren't looking kept until you open them. PR ready (until it's merged), tests or a deploy failing, a meeting about to start and your focus timer get cards too. What lasts, like the song playing or the minutes left in a focus block, stays on the right of the notch.
 - **Hands.** Ask him to do something on your Mac and he does it while you watch, with his own cursor, asking **Allow / Cancel** before anything consequential. Simple things (lock the screen, dark mode, what's on port 3000, pause the music, copy the text on screen) need no model at all.
 - **Talk and dictate.** ⇧⌘Space to talk to him hands-free. Hold **Fn** anywhere to dictate: what you say is cleaned up for the app in front (an email, a chat message, a prompt) and typed where your caret is.
-- **Your model, your choice.** Speech is transcribed on your Mac. Chat, hands and dictation clean-up run on Claude or Gemini with your own API key, or on a model in Ollama or LM Studio on your Mac, where nothing leaves it. With Claude, chat and dictation use Haiku, which costs a typical user a few dollars a month or less; a local model costs nothing.
+- **Your model, your choice.** Speech is transcribed on your Mac. Chat, hands and dictation clean-up run on Claude, Gemini or Azure Foundry with your own API key, or on a model in Ollama or LM Studio on your Mac, where nothing leaves it. With Claude, chat and dictation use Haiku, which costs a typical user a few dollars a month or less; a local model costs nothing.
 
 <p align="center"><a href="https://notchling.souravdey.space/#film"><img src="site/media/film-poster.webp" width="640" alt="Meet Bob: the poster of the launch film. Click to watch it, 1:36 with sound, on the website"></a><br>
   <b><a href="https://notchling.souravdey.space/#film">▶ Watch the film</a></b> (1:36): talking, dictating, and doing things across your apps.</p>
@@ -92,7 +92,7 @@ npm run dev              # server on 127.0.0.1:4848 + the island
 npx bob install          # hook it into Claude Code (~/.claude/settings.json)
 ```
 
-Put your key in `~/.bob/.env` as `ANTHROPIC_API_KEY=...` or `GEMINI_API_KEY=...`, or run Ollama (see [His brain](#his-brain-claude-gemini-or-a-local-model)). `npx bob install --project` writes to `./.claude/settings.json` instead. `npx bob uninstall` removes only Bob's entries. Both back the file up to `settings.json.bak-<timestamp>` first.
+Put your key in `~/.bob/.env` as `ANTHROPIC_API_KEY=...` or `GEMINI_API_KEY=...`, [configure Azure Foundry](#azure-foundry), or run Ollama (see [His brain](#his-brain)). `npx bob install --project` writes to `./.claude/settings.json` instead. `npx bob uninstall` removes only Bob's entries. Both back the file up to `settings.json.bak-<timestamp>` first.
 
 ## How it works
 
@@ -103,7 +103,7 @@ page        shown in a transparent, always-on-top Electron window (or any browse
 ```
 
 - **Never in Claude Code's way.** The hooks are async command hooks: they run in the background, and when Bob isn't running, `curl` fails silently and exits 0. (HTTP hooks would show a "hook error" notice in the session whenever the server is down.) The server answers every event with `200 {}` and never makes a decision.
-- **Private.** The server binds to `127.0.0.1` only and never writes events to disk. Its one outbound call is to the model you picked (below): Anthropic or Google once you've set a key, or nothing at all with a local model. When you ask him to look at or use your screen, that call includes a screenshot (see Hands). Voice, in and out, stays on the Mac. Bubbles show basenames and the first 28 characters of commands, with anything like `token=…`, `--password …` or `Bearer …` masked.
+- **Private.** The server binds to `127.0.0.1` only and never writes events to disk. Model requests go to the provider you picked: Anthropic, Google, your Azure resource or a local model. When you ask him to look at or use your screen, that call includes a screenshot (see Hands). Chat history is separate for each provider. Voice, in and out, stays on the Mac. Bubbles show basenames and the first 28 characters of commands, with anything like `token=…`, `--password …` or `Bearer …` masked.
 - **Calm.** Every state shows for at least 1.2 s, repeats collapse (five Reads = one "reading"), and when events pile up the highest-priority one wins: needs you > failed > done > working > idle. He drops back to idle after 20 s of quiet, renders at 30 fps while idle, and stops rendering when the window is hidden. `prefers-reduced-motion` gives smaller, slower moves.
 
 ## States
@@ -143,7 +143,7 @@ With **Keep Mac awake while AI works** on (the default), macOS's `caffeinate` ke
 
 The first calendar check asks macOS for Calendar access, and the first music check asks for Automation access to the player. Both prompts name the app that launched the server, usually your terminal. Say no and that feature just stays quiet.
 
-## His brain: Claude, Gemini or a local model
+## His brain
 
 Pick one in the menu bar under **Bob's brain**; it switches at once (`server/llm.ts`). Each has a fast model, for chat, dictation clean-up, the risk check and his hands' first try, and a strong one his hands switch to when the fast one stalls.
 
@@ -151,17 +151,36 @@ Pick one in the menu bar under **Bob's brain**; it switches at once (`server/llm
 |---|---|---|
 | **Claude** (default) | `ANTHROPIC_API_KEY` | `claude-haiku-5-5` / `claude-sonnet-5-5` |
 | **Gemini** | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | `gemini-flash-latest` / `gemini-pro-latest` |
+| **[Azure Foundry](#azure-foundry)** | Resource endpoint, API key and deployment name | Your deployments, one or two |
 | **This Mac (private)** | Ollama or LM Studio running | `qwen3-vl:8b-instruct` for both |
 
 - Keys go in `~/.bob/.env`, read again whenever the file changes, so no restart is needed (the environment wins). **Bob's brain › Add an API key…** opens that file.
 - A local model talks the OpenAI chat format at `http://localhost:11434/v1/` (Ollama) by default. For LM Studio or llama.cpp, set `"brain": { "local": { "url": "http://localhost:1234/v1/" } }` in `config.json` or `BOB_LOCAL_URL`. His hands send screenshots, so pick a model that can see images; `ollama pull qwen3-vl:8b-instruct` gets the default. With a local model nothing he hears or sees leaves your Mac.
-- `config.json`'s `"brain"` sets the default provider and the model names (`"gemini": { "fast", "strong" }`, `"local": { "fast", "strong" }`); `BOB_PROVIDER=gemini` overrides it for one run.
+- `config.json`'s `"brain"` sets the default provider and model names. `BOB_PROVIDER` overrides the server default. A saved menu choice takes precedence in the desktop app. Switching providers takes effect on the next turn.
+
+### Azure Foundry
+
+Open **Bob's brain › Add an API key…** and add these lines to `~/.bob/.env`, replacing the examples. Then choose **Bob's brain › Azure Foundry**.
+
+```dotenv
+AZURE_FOUNDRY_ENDPOINT=https://my-resource.services.ai.azure.com
+AZURE_FOUNDRY_API_KEY=your-resource-key
+AZURE_FOUNDRY_FAST_MODEL=my-fast-deployment
+# Optional: omit to use the fast deployment for everything
+AZURE_FOUNDRY_STRONG_MODEL=my-strong-deployment
+```
+
+Use the **deployment names** shown in Foundry, which can differ from the catalog model names. Both deployments must be on the same resource. Bob accepts `https://<resource>.services.ai.azure.com` and `https://<resource>.openai.azure.com`, with or without `/openai/v1/`. Use the resource URL, not a project or deployment URL. Bob adds the [v1 Chat Completions route](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle) automatically.
+
+Choose deployments that support Chat Completions, function calling and image input for screen tasks. The fast model also handles dictation and JSON risk checks. If a risk check fails, Bob asks for confirmation. Responses-only deployments aren't supported.
+
+For the standalone server, set `BOB_PROVIDER=azure`. You can also set `brain.azure.endpoint`, `brain.azure.fast` and `brain.azure.strong` in `config.json`; the environment variables above take priority. Keep the key in `~/.bob/.env`.
 
 ## Talk to him
 
 Press **⇧⌘Space** and just talk (below), or menu → **Type to Bob**, type, Enter. He works on it and answers in a box above his head; Esc closes it. He knows the time, what's going on around you and what your Claude Code sessions did in the last 30 minutes.
 
-- Needs a brain (above): a key for Claude or Gemini, or a local model running. Without one he says so instead of answering. With Claude, replies use Claude Haiku 5.5, the cheapest Claude model (`server/brain.ts`).
+- Needs a brain (above): a configured cloud provider or a local model running. Without one he says so instead of answering. With Claude, replies use Claude Haiku 5.5, the cheapest Claude model (`server/brain.ts`).
 - Personality and who you are: `~/.bob/soul.md` and `~/.bob/me.md`, re-read on every message (`BOB_HOME` moves the folder).
 - The conversation (last 20 turns) is kept in memory only and forgotten when the server restarts.
 
