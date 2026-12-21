@@ -86,13 +86,16 @@ Open it from Applications: Bob starts his own server, lives in the notch with hi
 
 ## Quick start
 
+On a Mac with Node.js 24 or newer, run these commands from the repository root:
+
 ```bash
 npm install
 npm run dev              # server on 127.0.0.1:4848 + the island
-npx bob install          # hook it into Claude Code (~/.claude/settings.json)
 ```
 
-Put your key in `~/.bob/.env` as `ANTHROPIC_API_KEY=...` or `GEMINI_API_KEY=...`, [configure Azure Foundry](#azure-foundry), or run Ollama (see [His brain](#his-brain)). `npx bob install --project` writes to `./.claude/settings.json` instead. `npx bob uninstall` removes only Bob's entries. Both back the file up to `settings.json.bak-<timestamp>` first.
+Pick a provider under **Bob's brain** in the menu bar. [Configure Azure Foundry](#azure-foundry), add `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` to `~/.bob/.env`, or [run a local model](#his-brain).
+
+**Optional: connect Claude Code.** `npx bob install` adds hooks to `~/.claude/settings.json`. `npx bob install --project` writes to `./.claude/settings.json` instead. `npx bob uninstall` removes only Bob's entries. Both back the file up to `settings.json.bak-<timestamp>` first.
 
 ## How it works
 
@@ -145,7 +148,7 @@ The first calendar check asks macOS for Calendar access, and the first music che
 
 ## His brain
 
-Pick one in the menu bar under **Bob's brain**; it switches at once (`server/llm.ts`). Each has a fast model, for chat, dictation clean-up, the risk check and his hands' first try, and a strong one his hands switch to when the fast one stalls.
+Pick one in the menu bar under **Bob's brain**. Each provider has a fast model for chat, dictation clean-up, risk checks and his hands' first try, and a strong one his hands switch to when the fast one stalls.
 
 | Brain | What it needs | Fast / strong model |
 |---|---|---|
@@ -160,21 +163,33 @@ Pick one in the menu bar under **Bob's brain**; it switches at once (`server/llm
 
 ### Azure Foundry
 
-Open **Bob's brain › Add an API key…** and add these lines to `~/.bob/.env`, replacing the examples. Then choose **Bob's brain › Azure Foundry**.
+Azure support is unreleased. To try it, [run Bob from source](#quick-start) on this branch. Open **Bob's brain › Add an API key…** and fill in `~/.bob/.env` with the resource endpoint, API key and **deployment name** from [Foundry](https://ai.azure.com/). If the Azure lines are missing, add them. Here's an example for a deployment named `gpt-6.2-sol`:
 
 ```dotenv
 AZURE_FOUNDRY_ENDPOINT=https://my-resource.services.ai.azure.com
 AZURE_FOUNDRY_API_KEY=your-resource-key
-AZURE_FOUNDRY_FAST_MODEL=my-fast-deployment
-# Optional: omit to use the fast deployment for everything
-AZURE_FOUNDRY_STRONG_MODEL=my-strong-deployment
+AZURE_FOUNDRY_FAST_MODEL=gpt-6.2-sol
+# Optional second deployment on the same resource:
+# AZURE_FOUNDRY_STRONG_MODEL=my-strong-deployment
 ```
 
-Use the **deployment names** shown in Foundry, which can differ from the catalog model names. Both deployments must be on the same resource. Bob accepts `https://<resource>.services.ai.azure.com` and `https://<resource>.openai.azure.com`, with or without `/openai/v1/`. Use the resource URL, not a project or deployment URL. Bob adds the [v1 API route](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle) automatically.
+One deployment is enough. If you gave it a custom name in Foundry, use that name instead of the catalog model name. Bob accepts `https://<resource>.services.ai.azure.com` and `https://<resource>.openai.azure.com`, with or without `/openai/v1/`. Leave off `/api/projects/...` and any operation path. Bob adds the [v1 API route](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle) automatically.
+
+**Test the connection.** Save the file, select **Bob's brain › Azure Foundry**, then choose **Type to Bob** and ask “Reply with exactly: Azure is working.” This exercises chat without needing a microphone or screen permissions. Simple commands like “open Safari” run locally and won't test Azure.
 
 Bob uses Responses for `gpt-6.2-sol` and Chat Completions by default for other deployments. If Azure reports that reasoning with function tools requires Responses, Bob retries there and remembers that route for the deployment until restart. Choose deployments with function calling and image input for screen tasks. The fast model also handles dictation and JSON risk checks. If a risk check fails, Bob asks for confirmation.
 
 For the standalone server, set `BOB_PROVIDER=azure`. You can also set `brain.azure.endpoint`, `brain.azure.fast` and `brain.azure.strong` in `config.json`; the environment variables above take priority. Keep the key in `~/.bob/.env`.
+
+#### Troubleshooting Azure
+
+| Symptom | What to check |
+|---|---|
+| Azure is missing from the menu, or the old error persists after pulling a fix | Quit the old app and stop its dev server with `Ctrl+C`, then run `npm run dev` again. If you need to keep the installed app running, use `BOB_PORT=4849 npm run dev` to start a separate instance. |
+| 400: request or parameter rejected | Check the named parameter and deployment capabilities. For `gpt-6.2-sol` with tools, use the version of Bob that routes requests through Responses. |
+| 401 or 403 | Check that the key belongs to this resource, key authentication is enabled and your network can reach the resource. |
+| 404 | Check the resource URL and exact deployment name, including the optional strong deployment if the error occurs mid-task. |
+| 429 | Check your deployment's rate limits and quota in Foundry. |
 
 ## Talk to him
 
@@ -182,7 +197,7 @@ Press **⇧⌘Space** and just talk (below), or menu → **Type to Bob**, type, 
 
 - Needs a brain (above): a configured cloud provider or a local model running. Without one he says so instead of answering. With Claude, replies use Claude Haiku 5.5, the cheapest Claude model (`server/brain.ts`).
 - Personality and who you are: `~/.bob/soul.md` and `~/.bob/me.md`, re-read on every message (`BOB_HOME` moves the folder).
-- The conversation (last 20 turns) is kept in memory only and forgotten when the server restarts.
+- The last 20 turns per provider are kept in memory only and forgotten when the server restarts.
 
 **By voice, hands-free.** Press **⇧⌘Space** (or the menu's *Bob is listening*) once and just talk: an orange dot on the island shows he's listening and pulses with your voice. Each time you finish a sentence (about a second of quiet, measured against your room's own background noise) it goes to him, he answers, and he listens again; silence doesn't end it. Press **⇧⌘Space** again, or click the orange dot, to stop. The chat's mic button still asks one question at a time.
 
@@ -208,10 +223,10 @@ Press **⇧⌘Space** and just talk (below), or menu → **Type to Bob**, type, 
 Ask him to do something ("open my calendar and move standup to 3", "what's on my screen?") and he does it while you watch. A blue drop cursor glides to each spot just before he acts. The island shows each step; before anything consequential (sending, posting, deleting, paying, accepting terms, changing settings) it asks **Allow / Cancel**, and no answer in 2 minutes counts as Cancel.
 
 - **How:** each step is one fresh request to the model with the task, a short list of what he has done, the front app's **accessibility list** (the buttons, fields and labels macOS keeps for screen readers) and at most one screenshot. He presses and types into listed elements directly, without moving your pointer; he clicks by pixel only when something isn't in the list. Older screenshots are never resent, so step 20 costs about what step 1 does, and with Claude the fixed rules and tools are cached.
-- **Models:** the brain's fast model first (with Claude, `claude-haiku-5-5`; change it with `BOB_HANDS_MODEL`); if it fails twice or repeats itself, the strong one (`claude-sonnet-5-5`, `gemini-pro-latest`) takes over for the rest of the task. The terminal running Bob prints each step's tokens.
+- **Models:** the fast model goes first. If it fails twice or repeats itself, the strong model takes over for the rest of the task when configured. For Azure, set `AZURE_FOUNDRY_STRONG_MODEL` to a second deployment. For Claude, `BOB_HANDS_MODEL` pins both stages to one model.
 - **No model at all** for simple requests, not even the chat one: "open Safari", "open the Downloads folder", "scroll down", "next tab", "press cmd+t" go straight to his hands. "Open chrome" or "open vs code" finds the installed app by what you call it, even a letter or two off. So do these Mac commands (`server/mac.ts`): lock the screen, turn off the display, dark or light mode, hide or show the desktop icons, eject all, empty the trash (asks first), pause / play / next / previous song in Spotify or Apple Music, "what's on port 3000" and "kill port 3000" (asks first, and only your own processes). "Copy the text on screen" and "read the QR code" put it on your clipboard, read by Apple's Vision on your Mac. The menu's **What can Bob do?** has a few to try.
 - **Risk check, in code:** every action passes `server/risk.ts` before it runs, so asking first doesn't depend on the model remembering to. Clicking or pressing anything named like Send, Delete, Pay, Order, Submit, Accept, Install or Share asks you first; so do ⌘Q and ⌘⌫. Pressing Return (outside a search field) gets a quick text-only yes/no from the fast model (with Claude, Haiku, about 1.5 s): Return in a chat sends a message, in a search box it just searches. He refuses to type into password or code fields. If you allowed his own question just before, he doesn't ask twice. Limit: an unnamed button clicked by pixel passes the check.
-- **Streamed:** each action runs as soon as the model has finished writing it, while it writes the next one.
+- **Timing:** Claude streams actions as it writes them. With Azure Foundry, Gemini or a local model, Bob waits for the full reply before running its actions in order.
 - **Parts:** the agent loop is `server/hands.ts`; `native/hands.swift` moves the mouse, types, reads the accessibility list and draws his cursor. It is built with `swiftc` the first time he needs it, so you need Xcode's command-line tools (`xcode-select --install`).
 - **Permissions, once:** macOS asks for **Accessibility** (mouse and keyboard) and **Screen Recording** (screenshots) for the app that runs Bob (your terminal, or Bob's window). Allow both in System Settings → Privacy & Security, then ask him again.
 - **Watching and stopping:** while he works, the island shows the step and what he's doing in plain words ("Pressing “Search”"), with a **Stop** button; **Esc twice** stops him too. When he asks, **Return** allows and **Esc** cancels from any app, and a bar shows the 2 minutes left. If a permission is missing, he opens the right Settings pane for you. A task also stops after 5 minutes or 30 steps, or when he goes in circles. One task at a time.
